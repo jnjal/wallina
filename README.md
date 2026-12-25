@@ -1,5 +1,7 @@
 # Wallina
 
+<p align="center"><img src="assets/icon.png" alt="Wallina logo" width="128"></p>
+
 **A lightweight Rust desktop app for browsing [Wallhaven](https://wallhaven.cc), downloading wallpapers, and setting them on your desktop.**
 
 [فارسی](README.fa.md)

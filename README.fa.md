@@ -1,5 +1,7 @@
 # والینا (Wallina)
 
+<p align="center"><img src="assets/icon.png" alt="لوگوی والینا" width="128"></p>
+
 **اپ دسکتاپ سبک با Rust برای جست‌وجو در [Wallhaven](https://wallhaven.cc)، دانلود والپیپر و ست‌کردن آن روی دسکتاپ.**
 
 [English](README.md)
