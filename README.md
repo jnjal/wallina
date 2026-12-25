@@ -8,11 +8,11 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)
 ![Slint](https://img.shields.io/badge/UI-Slint-blueviolet)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
+![Platform](https://img.shields.io/badge/platform-Windows-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Version](https://img.shields.io/badge/version-0.2.2-brightgreen)
 
-Wallina is a single native binary built with **Rust + Slint** — no Electron, no WebView, no Node, no account required. It talks directly to the Wallhaven API, caches images locally, and gives you a clean desktop workflow for finding the right wallpaper and applying it in one click. Windows is the primary target; Linux is supported as well.
+Wallina is a single native binary built with **Rust + Slint** — no Electron, no WebView, no Node, no account required. It talks directly to the Wallhaven API, caches images locally, and gives you a clean desktop workflow for finding the right wallpaper and applying it in one click. Windows is the current target; Linux support is planned for a future release.
 
 <!-- Add a screenshot here: docs/screenshot.png -->
 
@@ -47,7 +47,7 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 - **Copy image link** and **open the Wallhaven page**
 - One-click **Set as wallpaper** or **Download**
 - Multi-monitor aware: detects your monitors and lets you target a specific monitor on Windows
-- Linux support via `gsettings`, `swww`, `feh`, `swaybg`, and `plasma-apply-wallpaperimage`
+- Linux support is planned for a future release
 
 ### 📥 Download manager
 
@@ -123,7 +123,8 @@ All versions are on the [Releases page](https://github.com/jnjal/wallina/release
 
 ### Requirements
 
-- Windows 10/11 (64-bit) — primary target, or a modern Linux desktop
+- Windows 10/11 (64-bit)
+- Linux support is planned for a future release
 - Internet connection for search and downloads
 
 ## Getting started
@@ -141,7 +142,7 @@ NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.
 ## How wallpaper setting works
 
 - **Windows:** `SystemParametersInfoW` for all monitors; `IDesktopWallpaper` COM interface for a specific monitor
-- **Linux:** tries `gsettings` (GNOME), `swww`, `feh`, `swaybg`, then `plasma-apply-wallpaperimage` (KDE)
+- **Linux:** support is planned for a future release
 
 Downloads default to `Pictures/Wallina` (configurable). Favorites, history, filters, saved searches, collections, rotation profiles, layout preferences, and the encrypted API key live in your user config directory. Thumbnails and previews live in the cache directory.
 
@@ -149,7 +150,6 @@ Downloads default to `Pictures/Wallina` (configurable). Favorites, history, filt
 
 - **A wallpaper fails to download** — open the Downloads view and press **Retry**; partial files resume automatically. Temporary network errors and rate limits are retried with backoff.
 - **NSFW results are empty** — add a valid Wallhaven API key in Settings.
-- **Wallpaper does not change on Linux** — install at least one supported tool (`gsettings`, `swww`, `feh`, `swaybg`, or `plasma-apply-wallpaperimage`).
 - **App closed to tray instead of quitting** — use the tray menu **Quit**, or disable *Close to tray* in Settings.
 - **Something looks wrong** — open the logs folder from Settings and check the latest log lines.
 
