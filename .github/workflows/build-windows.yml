@@ -14,11 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: wallina-windows
+      - run: cargo test --release
       - run: cargo build --release
       - name: Build installer (NSIS)
         shell: pwsh
         run: |
+          if (-not (Test-Path assets\icon.ico)) { [IO.File]::WriteAllBytes("assets\icon.ico", [Convert]::FromBase64String((Get-Content assets\icon.ico.b64 -Raw))) }
           choco install nsis -y --no-progress
           & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=${{ inputs.version }} installer\wallina.nsi
       - name: Create tag and release
