@@ -1,53 +1,79 @@
-# Wallina — اپ دسکتاپ سبک Rust
+# Wallina
 
-اپ دسکتاپ سبک برای جست‌وجو در [Wallhaven](https://wallhaven.cc)، دانلود والپیپر و ست‌کردن آن روی دسکتاپ. فعلاً تمرکز روی **ویندوز** است و روی لینوکس هم اجرا می‌شود.
+**A lightweight Rust desktop app for browsing [Wallhaven](https://wallhaven.cc), downloading wallpapers, and setting them on your desktop.**
 
-## چرا egui و نه Tauri؟
+[فارسی](README.fa.md)
 
-با **Rust + egui/eframe** ساخته شده، نه Tauri و نه Electron: یک باینری بومی سبک، بدون WebView و بدون Node. Tauri هم سبک است ولی به WebView2 و ابزارهای بیشتر نیاز دارد؛ egui اینجا ساده‌تر بیلد و تست می‌شود و برای گرید عکس کافی است.
+![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-## قابلیت‌ها
+Wallina is a single native binary built with **Rust + egui/eframe** — no Electron, no WebView, no Node. It searches the Wallhaven API, shows a fast thumbnail grid, and lets you preview, download, favorite, and apply wallpapers in one click. Windows is the primary target; Linux is supported too.
 
-- جست‌وجوی Wallhaven API v1 با متن، برچسب، `+tag`، `-tag`، `@کاربر`، `id:شماره`، `type:png`، `like:wallpaper-id`
-- **دسته‌بندی:** General / Anime / People
-- **Purity:** SFW / Sketchy / NSFW (NSFW نیازمند کلید API)
-- **فیلتر کامل:** مرتب‌سازی (تازه‌ترین، مرتبط، تصادفی، پربازدید، محبوب، برترین‌ها، داغ)، ترتیب صعودی/نزولی، بازه زمانی toplist، seed تصادفی، حداقل رزولوشن، رزولوشن دقیق، نسبت تصویر، رنگ، حذف برچسب، صفحه‌بندی
-- پیش‌نمایش بزرگ، دانلود و ذخیره محلی، ست‌کردن والپیپر دسکتاپ
-- علاقه‌مندی‌ها و تاریخچه محلی، تنظیمات و کلید API ذخیره‌شده روی همان دستگاه
-- رابط تیره فارسی، گرید تصاویر با بارگذاری تنبل بندانگشتی‌ها
+<!-- Add a screenshot here: docs/screenshot.png -->
 
-## کلید API
+## Features
 
-برای NSFW و دیدن محتوای کامل، از [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) کلید API بگیر و در دکمه «تنظیمات» داخل اپ واردش کن. کلید فقط در فایل تنظیمات محلی خودت ذخیره می‌شود و جایی فرستاده نمی‌شود جز خود وال‌هیون.
+- **Full Wallhaven search** — free text, tags, `+tag`, `-tag`, `@user`, `id:123`, `type:png`, `like:wallpaper-id`
+- **Categories** — General / Anime / People
+- **Purity filters** — SFW / Sketchy / NSFW (NSFW requires a Wallhaven API key)
+- **Complete filtering** — sorting (newest, relevance, random, views, favorites, toplist, hot), ascending/descending order, toplist time range, random seed, minimum and exact resolution, aspect ratio, color, excluded tags, pagination
+- **Preview & apply** — large preview, local download, one-click set as desktop wallpaper
+- **Library** — local favorites and history, saved filters and settings
+- **Dark Persian UI** with lazy-loaded thumbnails
 
-## اجرا از سورس
+## Download
 
-پیش‌نیاز: [Rust](https://rustup.rs)
+Grab the latest Windows build from the [Actions](../../actions) tab: run (or open the latest run of) the `build-windows` workflow and download the `wallina` artifact containing `wallina.exe`.
+
+## API key
+
+NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) and paste it into the app's Settings. The key is stored only in your local config file and is sent nowhere except Wallhaven itself.
+
+## Build from source
+
+Requires [Rust](https://rustup.rs).
 
 ```bash
+git clone https://github.com/jnjal/wallina.git
+cd wallina
 cargo run --release
 ```
 
-تست‌ها:
+Run the tests:
 
 ```bash
 cargo test
 cargo build --release
 ```
 
-## بیلد ویندوز (exe)
-
-روی خود ویندوز:
+### Windows
 
 ```powershell
 cargo build --release
-# خروجی: target\release\wallina.exe
+# output: target\release\wallina.exe
 ```
 
-یا بدون نصب چیزی، از تب **Actions** همین ریپو workflow به نام `build-windows` را اجرا کن تا `wallina.exe` به‌صورت artifact ساخته شود (فایل `.github/workflows/build-windows.yml`).
+Or use the `build-windows` GitHub Actions workflow (`.github/workflows/build-windows.yml`) to build `wallina.exe` without installing anything.
 
-ست‌کردن والپیپر در ویندوز با `SystemParametersInfoW` انجام می‌شود. در لینوکس به‌ترتیب `gsettings` (GNOME)، `swww`، `feh`، `swaybg` و `plasma-apply-wallpaperimage` امتحان می‌شوند.
+### Linux
 
-## دانلودها و داده‌ها
+```bash
+cargo build --release
+# output: target/release/wallina
+```
 
-والپیپرها پیش‌فرض در `Pictures/Wallina` ذخیره می‌شوند (در تنظیمات قابل تغییر است). علاقه‌مندی‌ها، تاریخچه، فیلترها و کلید API در پوشه کانفیگ کاربر ذخیره می‌شوند.
+## How wallpaper setting works
+
+- **Windows:** `SystemParametersInfoW`
+- **Linux:** tries `gsettings` (GNOME), `swww`, `feh`, `swaybg`, then `plasma-apply-wallpaperimage` (KDE)
+
+Downloads default to `Pictures/Wallina` (configurable in Settings). Favorites, history, filters, and your API key live in your user config directory.
+
+## Why egui instead of Tauri/Electron?
+
+One small native binary with no WebView and no Node runtime. Tauri is light too, but needs WebView2 and more tooling; egui builds and tests more simply here and is plenty for an image grid.
+
+## License
+
+MIT
