@@ -365,10 +365,12 @@ fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
             p.accent = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
         }
     }
-    let accent2 = mix_rgb(p.accent, (255, 79, 216), 0.38);
-    let bg_accent = mix_rgb(p.bg, p.accent, 0.07);
-    let bg_cyan = mix_rgb(p.bg, (34, 211, 238), 0.04);
-    let accent_cyan = mix_rgb(p.accent, (34, 211, 238), 0.60);
+    let pill = if p.dark { mix_rgb(p.accent, (255, 255, 255), 0.78) } else { p.accent };
+    let pill_text = if p.dark { (11, 16, 32) } else { p.accent_text };
+    let sidebar = if p.dark { (11, 15, 22) } else { p.panel };
+    let field_bg = if p.dark { (21, 26, 36) } else { p.input };
+    let subtle = color(if p.dark { (255, 255, 255) } else { (0, 0, 0) }).transparentize(0.95);
+    let subtle_hover = color(if p.dark { (255, 255, 255) } else { (0, 0, 0) }).transparentize(0.90);
     let t = ui.global::<Theme>();
     t.set_bg(color(p.bg));
     t.set_panel(color(p.panel));
@@ -379,18 +381,15 @@ fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
     t.set_border(color(p.border));
     t.set_accent(color(p.accent));
     t.set_accent_text(color(p.accent_text));
-    // Glass / gradient helper colors derived from the active palette.
-    t.set_accent_alt(color(accent2));
-    t.set_accent_soft(color(p.accent).transparentize(0.55));
-    t.set_accent_alt_soft(color(accent2).transparentize(0.75));
-    t.set_accent_glow(color(p.accent).transparentize(0.78));
-    t.set_accent_alt_glow(color(accent_cyan).transparentize(0.82));
-    t.set_bg_accent_tint(color(bg_accent));
-    t.set_bg_cyan_tint(color(bg_cyan));
-    t.set_card_light(color(p.card).transparentize(0.15));
-    t.set_card_deep(color(p.card).transparentize(0.45));
-    t.set_panel_light(color(p.panel).transparentize(0.04));
-    t.set_panel_deep(color(p.panel).transparentize(0.30));
+    // Flat minimal helpers derived from the active palette.
+    t.set_is_dark(p.dark);
+    t.set_sidebar(color(sidebar));
+    t.set_field_bg(color(field_bg));
+    t.set_pill(color(pill));
+    t.set_pill_text(color(pill_text));
+    t.set_subtle(subtle);
+    t.set_subtle_hover(subtle_hover);
+    t.set_line(color(p.border).transparentize(0.45));
     ui.set_theme_index(index as i32);
 }
 
