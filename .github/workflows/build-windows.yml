@@ -16,14 +16,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
       - run: cargo build --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wallina-windows
-          path: target/release/wallina.exe
+      - name: Build installer (NSIS)
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=${{ inputs.version }} installer\wallina.nsi
       - name: Create tag and release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
           name: Wallina v${{ inputs.version }}
-          files: target/release/wallina.exe
+          files: Wallina-${{ inputs.version }}-setup.exe
           generate_release_notes: true
