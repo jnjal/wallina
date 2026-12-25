@@ -4,17 +4,18 @@ version = "0.1.0"
 edition = "2021"
 description = "Wallina — lightweight Rust desktop app for Wallhaven wallpapers"
 license = "MIT"
+authors = ["Alireza (jnjal)"]
 
 [dependencies]
-eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-egui = "0.31"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-femtovg"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 directories = "6"
-ar-reshaper = "1"
-unicode-bidi = "0.3"
+
+[build-dependencies]
+slint-build = "1.19"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

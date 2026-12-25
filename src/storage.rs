@@ -4,12 +4,18 @@ use crate::{api::Wallpaper, filters::Filters};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Store {
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default = "default_theme")]
+    pub theme: usize,
     pub api_key: String,
     pub download_dir: String,
     pub filters: Filters,
     pub favorites: Vec<Wallpaper>,
     pub history: Vec<Wallpaper>,
 }
+fn default_language() -> String { "fa".into() }
+fn default_theme() -> usize { 5 }
 impl Store {
     pub fn path() -> PathBuf {
         if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
@@ -19,7 +25,10 @@ impl Store {
         PathBuf::from("wallhaven-store.json")
     }
     pub fn load() -> Self {
-        std::fs::read_to_string(Self::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let mut s: Self = std::fs::read_to_string(Self::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        if s.language != "en" { s.language = "fa".into(); }
+        if s.theme >= 10 { s.theme = default_theme(); }
+        s
     }
     pub fn save(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) { let _ = std::fs::write(Self::path(), s); }

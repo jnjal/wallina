@@ -21,20 +21,21 @@ pub struct Meta { #[serde(default)] pub current_page: u32, #[serde(default)] pub
 pub struct SearchResponse { pub data: Vec<Wallpaper>, #[serde(default)] pub meta: Meta }
 
 pub fn client() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder().user_agent("wallina/0.1 (Rust egui)").timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())
+    reqwest::blocking::Client::builder().user_agent("wallina/0.1.0 (Rust Slint)").timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())
 }
-pub fn search(filters: &Filters, api_key: &str) -> Result<SearchResponse, String> {
-    if filters.categories() == "000" { return Err("دست‌کم یک دسته انتخاب کن.".into()); }
-    if filters.purity() == "000" { return Err("دست‌کم یک سطح purity انتخاب کن.".into()); }
+pub fn search(filters: &Filters, api_key: &str, fa: bool) -> Result<SearchResponse, String> {
+    let t = |fa_s: &'static str, en_s: &'static str| if fa { fa_s } else { en_s };
+    if filters.categories() == "000" { return Err(t("دست‌کم یک دسته انتخاب کن.","Select at least one category.").into()); }
+    if filters.purity() == "000" { return Err(t("دست‌کم یک سطح purity انتخاب کن.","Select at least one purity level.").into()); }
     if (filters.sketchy || filters.nsfw) && api_key.trim().is_empty() {
         // Wallhaven allows sketchy anonymously in some cases, nsfw needs key; warn only for nsfw.
-        if filters.nsfw { return Err("برای NSFW کلید API وال‌هیون لازم است؛ در تنظیمات واردش کن.".into()); }
+        if filters.nsfw { return Err(t("برای NSFW کلید API وال‌هیون لازم است؛ در تنظیمات واردش کن.","NSFW needs a Wallhaven API key; add it in Settings.").into()); }
     }
-    let resp = client()?.get(filters.url(api_key)).send().map_err(|e| format!("خطای شبکه: {e}"))?;
+    let resp = client()?.get(filters.url(api_key)).send().map_err(|e| format!("{}: {e}", t("خطای شبکه","Network error")))?;
     let status = resp.status();
     let text = resp.text().map_err(|e| e.to_string())?;
-    if !status.is_success() { return Err(format!("وال‌هیون خطا داد ({status}): {}", text.chars().take(300).collect::<String>())); }
-    serde_json::from_str(&text).map_err(|e| format!("پاسخ وال‌هیون خوانده نشد: {e}"))
+    if !status.is_success() { return Err(format!("{} ({status}): {}", t("وال‌هیون خطا داد","Wallhaven error"), text.chars().take(300).collect::<String>())); }
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", t("پاسخ وال‌هیون خوانده نشد","Could not parse Wallhaven response")))
 }
 pub fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
     let resp = client()?.get(url).send().map_err(|e| e.to_string())?;

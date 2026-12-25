@@ -16,15 +16,15 @@ pub fn download(w: &Wallpaper, dir: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(windows)]
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+pub fn set_wallpaper(path: &Path, fa: bool) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_SETDESKWALLPAPER, SPIF_UPDATEINIFILE, SPIF_SENDCHANGE};
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
     let ok = unsafe { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, wide.as_ptr() as *mut _, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) };
-    if ok == 0 { Err("ویندوز والپیپر را ست نکرد.".into()) } else { Ok(()) }
+    if ok == 0 { Err(if fa { "ویندوز والپیپر را ست نکرد." } else { "Windows did not set the wallpaper." }.into()) } else { Ok(()) }
 }
 #[cfg(not(windows))]
-pub fn set_wallpaper(path: &Path) -> Result<(), String> {
+pub fn set_wallpaper(path: &Path, fa: bool) -> Result<(), String> {
     let p = path.to_string_lossy().to_string();
     let uri = format!("file://{p}");
     let cmds: Vec<Vec<String>> = vec![
@@ -43,7 +43,7 @@ pub fn set_wallpaper(path: &Path) -> Result<(), String> {
             Err(e) => last = e.to_string(),
         }
     }
-    Err(format!("ابزار ست‌کردن والپیپر پیدا نشد (gsettings/swww/feh): {last}"))
+    Err(format!("{} (gsettings/swww/feh): {last}", if fa { "ابزار ست‌کردن والپیپر پیدا نشد" } else { "No wallpaper tool found" }))
 }
 #[cfg(test)]
 mod tests { use super::*; #[test] fn name() { let w=Wallpaper{id:"abc".into(),path:"https://x/y.png".into(),..Default::default()}; assert_eq!(file_name(&w),"wallhaven-abc.png"); } }

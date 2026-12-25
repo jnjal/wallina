@@ -10,7 +10,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-Wallina is a single native binary built with **Rust + egui/eframe** — no Electron, no WebView, no Node. It searches the Wallhaven API, shows a fast thumbnail grid, and lets you preview, download, favorite, and apply wallpapers in one click. Windows is the primary target; Linux is supported too.
+Wallina is a single native binary built with **Rust + Slint** — no Electron, no WebView, no Node. It searches the Wallhaven API, shows a fast thumbnail grid, and lets you preview, download, favorite, and apply wallpapers in one click. Windows is the primary target; Linux is supported too.
 
 <!-- Add a screenshot here: docs/screenshot.png -->
 
@@ -22,13 +22,15 @@ Wallina is a single native binary built with **Rust + egui/eframe** — no Elect
 - **Complete filtering** — sorting (newest, relevance, random, views, favorites, toplist, hot), ascending/descending order, toplist time range, random seed, minimum and exact resolution, aspect ratio, color, excluded tags, pagination
 - **Preview & apply** — large preview, local download, one-click set as desktop wallpaper
 - **Library** — local favorites and history, saved filters and settings
-- **Dark Persian UI** with lazy-loaded thumbnails
+- **Bilingual UI** — English and Persian (فارسی) with proper RTL layout and the Vazirmatn font
+- **10 color themes** — five light (White Violet, White Blue, White Green, White Orange, White Pink) and five dark (Black Violet, Black Blue, Black Green, Black Amber, Black Rose)
+- **Auto-update** — check for updates in Settings/About; a newer release downloads the installer from GitHub Releases and launches it
 
 ## Install
 
 **Current version: 0.1.0**
 
-Download `wallina.exe` from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it — that's it. No installer, no setup.
+Download the installer **`Wallina-0.1.0-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
 
 All versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
 
@@ -41,11 +43,11 @@ NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.
 - **Windows:** `SystemParametersInfoW`
 - **Linux:** tries `gsettings` (GNOME), `swww`, `feh`, `swaybg`, then `plasma-apply-wallpaperimage` (KDE)
 
-Downloads default to `Pictures/Wallina` (configurable in Settings). Favorites, history, filters, and your API key live in your user config directory.
+Downloads default to `Pictures/Wallina` (configurable in Settings). Favorites, history, filters, language, theme, and your API key live in your user config directory.
 
-## Why egui instead of Tauri/Electron?
+## Creator
 
-One small native binary with no WebView and no Node runtime. Tauri is light too, but needs WebView2 and more tooling; egui builds and tests more simply here and is plenty for an image grid.
+**Alireza (jnjal)** — [GitHub](https://github.com/jnjal) · [jnjal.job@gmail.com](mailto:jnjal.job@gmail.com) · [Telegram @cl_lot](https://t.me/cl_lot)
 
 ## For developers
 
@@ -55,6 +57,14 @@ cd wallina
 cargo test
 cargo build --release
 ```
+
+The Windows installer is an NSIS script at `installer/wallina.nsi`:
+
+```bat
+makensis /DVERSION=0.1.0 installer\wallina.nsi
+```
+
+It produces `Wallina-0.1.0-setup.exe` in the repository root.
 
 ## License
 

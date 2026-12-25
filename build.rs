@@ -1,5 +1,6 @@
-// Embeds the Windows .exe icon. The .ico is stored base64-encoded in the
-// repo (text-only pushes) and decoded here at build time.
+// Materializes binary assets (font, icon) from their base64 text copies
+// (the GitHub connector used for pushes only accepts UTF-8 files), then
+// compiles the Slint UI and embeds the Windows .exe icon.
 fn decode_b64(input: &str) -> Vec<u8> {
     fn val(c: u8) -> Option<u8> {
         match c {
@@ -24,8 +25,21 @@ fn decode_b64(input: &str) -> Vec<u8> {
     out
 }
 
+fn materialize(b64_path: &str, out_path: &str) {
+    println!("cargo:rerun-if-changed={b64_path}");
+    let bytes = decode_b64(&std::fs::read_to_string(b64_path).expect("read b64 asset"));
+    let current = std::fs::read(out_path).unwrap_or_default();
+    if current != bytes {
+        std::fs::write(out_path, bytes).expect("write binary asset");
+    }
+}
+
 fn main() {
-    println!("cargo:rerun-if-changed=assets/icon.ico.b64");
+    materialize("assets/fonts/Vazirmatn.ttf.b64", "assets/fonts/Vazirmatn.ttf");
+    materialize("assets/icon.png.b64", "assets/icon.png");
+    println!("cargo:rerun-if-changed=ui/app.slint");
+    slint_build::compile("ui/app.slint").expect("compile Slint UI");
+
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let ico = decode_b64(include_str!("assets/icon.ico.b64"));
         let path = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("icon.ico");
