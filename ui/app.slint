@@ -84,6 +84,18 @@ export global L {
     in-out property <string> tagline;
     in-out property <string> discover-sub;
     in-out property <string> set-short;
+    in-out property <string> auto-rotate;
+    in-out property <string> rotate-hours;
+    in-out property <string> theme-sync;
+    in-out property <string> batch-download;
+    in-out property <string> select-all;
+    in-out property <string> clear-selection;
+    in-out property <string> monitor;
+    in-out property <string> all-monitors;
+    in-out property <string> monitor-detected;
+    in-out property <string> apply-monitor-filter;
+    in-out property <string> loading-more;
+    in-out property <string> shortcuts-hint;
 }
 
 export struct CardData {
@@ -93,6 +105,7 @@ export struct CardData {
     image: image,
     has-image: bool,
     fav: bool,
+    selected: bool,
 }
 
 component Btn inherits Rectangle {
@@ -273,6 +286,9 @@ component RadioRow inherits Rectangle {
 }
 
 component TextField inherits Rectangle {
+    out property <bool> has-focus: input.has-focus;
+    public function focus-input() { input.focus(); }
+    public function blur-input() { input.clear-focus(); }
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> password: false;
@@ -466,6 +482,14 @@ export component AppWindow inherits Window {
     in property <string> page-label;
     in-out property <int> theme-index: 5;
     in property <string> update-status;
+    in property <int> selected-count: 0;
+    in property <bool> auto-rotate: false;
+    in property <bool> theme-sync: false;
+    in-out property <string> rotate-hours: "6";
+    in property <int> target-monitor: -1;
+    in property <int> monitor-count: 1;
+    in property <string> monitor-label;
+    in-out property <int> focus-index: 0;
 
     in property <image> featured-image;
     in property <bool> featured-has-image: false;
@@ -503,6 +527,15 @@ export component AppWindow inherits Window {
     callback preview-open-wallhaven();
     callback color-selected(int);
     callback ratio-selected(int);
+    callback load-more();
+    callback card-select(int);
+    callback select-all();
+    callback clear-selection();
+    callback batch-download();
+    callback set-auto-rotate(bool);
+    callback set-theme-sync(bool);
+    callback set-target-monitor(int);
+    callback apply-monitor-filter();
 
     property <length> nav-w: 238px;
     property <length> main-x: L.rtl ? 0px : root.nav-w;
@@ -619,7 +652,7 @@ export component AppWindow inherits Window {
                 padding-bottom: 14px;
                 spacing: 10px;
                 Rectangle { horizontal-stretch: 1; }
-                TextField {
+                search-field := TextField {
                     text <=> root.query;
                     placeholder: "⌕  " + L.search-hint;
                     width: min(560px, root.main-w - 340px);
@@ -643,6 +676,12 @@ export component AppWindow inherits Window {
             width: parent.width;
             height: parent.height - 68px - 46px;
             content-height: browse-layout.preferred-height;
+            changed content-y => {
+                if (root.view == 0 && !root.loading
+                    && self.content-y < -(self.content-height - self.height - 700px)) {
+                    root.load-more();
+                }
+            }
             browse-layout := VerticalLayout {
                 padding-left: 28px;
                 padding-right: 28px;
@@ -746,6 +785,20 @@ export component AppWindow inherits Window {
                     vertical-alignment: center;
                 }
 
+                // Idea 7: batch selection bar
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn { text: L.select-all; width: 130px; clicked => { root.select-all(); } }
+                    Btn { text: L.clear-selection; width: 150px; clicked => { root.clear-selection(); } }
+                    if root.selected-count > 0: Btn {
+                        text: L.batch-download + " (" + root.selected-count + ")";
+                        primary: true;
+                        width: 190px;
+                        clicked => { root.batch-download(); }
+                    }
+                }
+
                 // Card grid
                 Rectangle {
                     height: root.rows * root.card-h + max(0, root.rows - 1) * 18px;
@@ -762,8 +815,8 @@ export component AppWindow inherits Window {
                                 height: root.card-img-h;
                                 border-radius: 16px;
                                 background: Theme.card;
-                                border-width: 1px;
-                                border-color: Theme.border;
+                                border-width: i == root.focus-index ? 2px : 1px;
+                                border-color: i == root.focus-index ? Theme.accent : Theme.border;
                                 clip: true;
                                 if card.has-image: Image {
                                     source: card.image;
@@ -785,6 +838,13 @@ export component AppWindow inherits Window {
                                     text: card.fav ? "♥" : "♡";
                                     active: card.fav;
                                     clicked => { root.card-fav(i); }
+                                }
+                                CircleBtn {
+                                    x: L.rtl ? parent.width - 44px : 10px;
+                                    y: 10px;
+                                    text: card.selected ? "✓" : "○";
+                                    active: card.selected;
+                                    clicked => { root.card-select(i); }
                                 }
                             }
                             HorizontalLayout {
@@ -868,6 +928,44 @@ export component AppWindow inherits Window {
                     ThemeChoice { name: L.rtl ? "مشکی کهربایی" : "Black Amber"; swatch-bg: #14141c; swatch-accent: #f5a52d; selected: root.theme-index == 8; clicked => { root.set-theme(8); } }
                     ThemeChoice { name: L.rtl ? "مشکی رز" : "Black Rose"; swatch-bg: #14141c; swatch-accent: #f55a82; selected: root.theme-index == 9; clicked => { root.set-theme(9); } }
                 }
+                SectionTitle { text: L.auto-rotate; }
+                CheckRow {
+                    text: L.auto-rotate;
+                    checked: root.auto-rotate;
+                    toggled => { root.set-auto-rotate(!root.auto-rotate); }
+                }
+                FieldLabel { text: L.rotate-hours; }
+                TextField { text <=> root.rotate-hours; placeholder: "6"; width: 140px; }
+                CheckRow {
+                    text: L.theme-sync;
+                    checked: root.theme-sync;
+                    toggled => { root.set-theme-sync(!root.theme-sync); }
+                }
+                SectionTitle { text: L.monitor; }
+                FieldLabel { text: root.monitor-label; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn {
+                        text: L.all-monitors;
+                        width: 150px;
+                        active: root.target-monitor == -1;
+                        clicked => { root.set-target-monitor(-1); }
+                    }
+                    for m in 4: Btn {
+                        visible: root.monitor-count > m;
+                        text: L.monitor + " " + (m + 1);
+                        width: 120px;
+                        active: root.target-monitor == m;
+                        clicked => { root.set-target-monitor(m); }
+                    }
+                }
+                Btn {
+                    text: L.apply-monitor-filter;
+                    width: 240px;
+                    clicked => { root.apply-monitor-filter(); }
+                }
+                FieldLabel { text: L.shortcuts-hint; width: 640px; }
                 SectionTitle { text: L.api-key; }
                 TextField { text <=> root.api-key; placeholder: "Wallhaven API key"; password: true; width: 460px; }
                 FieldLabel { text: L.api-key-note; width: 560px; }
@@ -942,15 +1040,13 @@ export component AppWindow inherits Window {
                     horizontal-stretch: 1;
                     overflow: elide;
                 }
-                Btn { text: L.prev; width: 84px; height: 32px; clicked => { root.prev-page(); } }
                 Text {
-                    text: root.page-label;
+                    text: root.loading ? L.loading-more : root.page-label;
                     color: Theme.text;
                     font-size: 13px;
                     vertical-alignment: center;
                     horizontal-alignment: center;
                 }
-                Btn { text: L.next; width: 84px; height: 32px; clicked => { root.next-page(); } }
             }
         }
     }
@@ -1048,6 +1144,69 @@ export component AppWindow inherits Window {
         }
     }
 
+    // Idea 6: keyboard shortcuts
+    fs := FocusScope {
+        init => { self.focus(); }
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.modifiers.control && event.text == "k") {
+                search-field.focus-input();
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "f") {
+                root.filters-open = !root.filters-open;
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "1") { root.nav(0); return accept; }
+            if (event.modifiers.control && event.text == "2") { root.nav(1); return accept; }
+            if (event.modifiers.control && event.text == "3") { root.nav(2); return accept; }
+            if (event.modifiers.control && event.text == "4") { root.nav(3); return accept; }
+            if (event.modifiers.control && event.text == "5") { root.nav(4); return accept; }
+            if (event.text == Key.Escape) {
+                if (root.preview-open) { root.preview-close(); }
+                root.filters-open = false;
+                search-field.blur-input(); fs.focus();
+                return accept;
+            }
+            if (!search-field.has-focus && root.view <= 2 && !root.preview-open) {
+                if (event.text == Key.RightArrow) {
+                    root.focus-index = min(root.focus-index + (L.rtl ? -1 : 1), max(0, root.cards-count - 1));
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.focus-index = max(root.focus-index + (L.rtl ? 1 : -1), 0);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.focus-index = min(root.focus-index + root.cols, max(0, root.cards-count - 1));
+                    return accept;
+                }
+                if (event.text == Key.UpArrow) {
+                    root.focus-index = max(root.focus-index - root.cols, 0);
+                    return accept;
+                }
+                if (event.text == Key.Return && root.cards-count > 0) {
+                    root.card-clicked(root.focus-index);
+                    return accept;
+                }
+                if (event.text == "d" && root.cards-count > 0) {
+                    root.card-download(root.focus-index);
+                    return accept;
+                }
+                if (event.text == "f" && root.cards-count > 0) {
+                    root.card-fav(root.focus-index);
+                    return accept;
+                }
+                if (event.text == "s" && root.cards-count > 0) {
+                    root.card-set(root.focus-index);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+    }
+
     // Preview overlay
     if root.preview-open: Rectangle {
         width: parent.width;
@@ -1088,6 +1247,31 @@ export component AppWindow inherits Window {
                 }
                 Text { text: root.preview-title; color: Theme.text; font-size: 17px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
                 Text { text: root.preview-meta; color: Theme.muted; font-size: 13px; horizontal-alignment: L.rtl ? right : left; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: L.monitor + ":";
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    Btn {
+                        text: L.all-monitors;
+                        width: 140px;
+                        height: 32px;
+                        active: root.target-monitor == -1;
+                        clicked => { root.set-target-monitor(-1); }
+                    }
+                    for m in 4: Btn {
+                        visible: root.monitor-count > m;
+                        text: L.monitor + " " + (m + 1);
+                        width: 110px;
+                        height: 32px;
+                        active: root.target-monitor == m;
+                        clicked => { root.set-target-monitor(m); }
+                    }
+                }
                 HorizontalLayout {
                     spacing: 8px;
                     Btn { text: L.set-wallpaper; primary: true; horizontal-stretch: 1; clicked => { root.preview-set(); } }

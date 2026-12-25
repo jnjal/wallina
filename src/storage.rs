@@ -13,7 +13,26 @@ pub struct Store {
     pub filters: Filters,
     pub favorites: Vec<Wallpaper>,
     pub history: Vec<Wallpaper>,
+    /// Idea 4: rotate wallpaper from favorites every N hours.
+    #[serde(default)]
+    pub auto_rotate: bool,
+    #[serde(default = "default_rotate_hours")]
+    pub rotate_hours: u32,
+    #[serde(default)]
+    pub last_rotate: u64,
+    #[serde(default)]
+    pub rotate_index: usize,
+    /// Idea 5: sync accent/theme with the chosen wallpaper's colors.
+    #[serde(default)]
+    pub theme_sync: bool,
+    #[serde(default)]
+    pub custom_accent: String,
+    /// Idea 9: -1 = all monitors, otherwise monitor index.
+    #[serde(default = "default_monitor")]
+    pub target_monitor: i32,
 }
+fn default_rotate_hours() -> u32 { 6 }
+fn default_monitor() -> i32 { -1 }
 fn default_language() -> String { "fa".into() }
 fn default_theme() -> usize { 5 }
 impl Store {
@@ -32,6 +51,15 @@ impl Store {
     }
     pub fn save(&self) {
         if let Ok(s) = serde_json::to_string_pretty(self) { let _ = std::fs::write(Self::path(), s); }
+    }
+    /// Idea 1: on-disk thumbnail/preview cache directory.
+    pub fn cache_dir() -> PathBuf {
+        if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
+            let dir = d.cache_dir().join("images");
+            let _ = std::fs::create_dir_all(&dir);
+            return dir;
+        }
+        PathBuf::from("wallina-cache")
     }
     pub fn download_dir(&self) -> PathBuf {
         if !self.download_dir.trim().is_empty() { return PathBuf::from(self.download_dir.trim()); }

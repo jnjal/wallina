@@ -18,8 +18,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 slint::include_modules!();
 
 enum Msg {
-    Search(Result<SearchResponse, String>),
+    Search(Result<SearchResponse, String>, bool),
     Thumb(String, Result<Vec<u8>, String>),
+    Preview(String, Result<Vec<u8>, String>),
+    Monitor(u32, u32, u32),
     Done(String),
     UpdateCheck(Result<update::UpdateStatus, String>),
     UpdateDone(Result<bool, String>, String),
@@ -35,6 +37,9 @@ struct State {
     thumbs: HashMap<String, Image>,
     requested: HashSet<String>,
     selected: Option<Wallpaper>,
+    preview_image: Option<Image>,
+    selected_ids: HashSet<String>,
+    monitor: (u32, u32, u32),
     update_status: String,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
@@ -43,6 +48,16 @@ struct State {
 impl State {
     fn new() -> Self {
         let (tx, rx) = channel();
+        // Ideas 1/8/10: prune cache + detect monitor off the UI thread
+        // so cold start stays fast.
+        {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                api::prune_cache(600);
+                let (w, h, n) = wallpaper::monitor_info();
+                let _ = tx.send(Msg::Monitor(w, h, n));
+            });
+        }
         let store = storage::Store::load();
         let status = i18n::strings(&store.language).status_start.to_string();
         Self {
@@ -55,6 +70,9 @@ impl State {
             thumbs: HashMap::new(),
             requested: HashSet::new(),
             selected: None,
+            preview_image: None,
+            selected_ids: HashSet::new(),
+            monitor: (0, 0, 1),
             update_status: String::new(),
             tx,
             rx,
@@ -74,16 +92,31 @@ impl State {
         }
     }
     fn search(&mut self) {
+        self.search_append(false);
+    }
+    fn search_append(&mut self, append: bool) {
         self.loading = true;
-        self.status = self.s().status_searching.to_string();
+        self.status = if append {
+            self.s().loading_more.to_string()
+        } else {
+            self.s().status_searching.to_string()
+        };
         self.store.save();
         let f = self.store.filters.clone();
         let key = self.store.api_key.clone();
         let fa = self.fa();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Search(api::search(&f, &key, fa)));
+            let _ = tx.send(Msg::Search(api::search(&f, &key, fa), append));
         });
+    }
+    /// Idea 2: infinite scroll — fetch and append the next page.
+    fn load_more(&mut self) {
+        if self.loading || self.store.filters.page >= self.last_page {
+            return;
+        }
+        self.store.filters.page += 1;
+        self.search_append(true);
     }
     fn request_thumb(&mut self, w: &Wallpaper) {
         if self.thumbs.contains_key(&w.id) || self.requested.contains(&w.id) {
@@ -94,12 +127,26 @@ impl State {
         let url = w.thumbs.large.clone();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Thumb(id, api::download_bytes(&url)));
+            let bytes = api::download_cached(&url, &id, "thumb");
+            let _ = tx.send(Msg::Thumb(id, bytes));
         });
     }
     fn act(&mut self, w: Wallpaper, set: bool) {
         self.store.push_history(&w);
+        if set && self.store.theme_sync {
+            if let Some(hex) = w.colors.first() {
+                if let Some((index, c)) = theme::nearest_for_color(hex, self.store.theme) {
+                    self.store.theme = index;
+                    self.store.custom_accent = format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+                }
+            }
+        }
         self.store.save();
+        let monitor = if self.store.target_monitor < 0 {
+            None
+        } else {
+            Some(self.store.target_monitor as usize)
+        };
         let dir = self.store.download_dir();
         let tx = self.tx.clone();
         let s = self.s();
@@ -107,7 +154,7 @@ impl State {
         self.status = if set { s.status_setting } else { s.status_downloading }.to_string();
         std::thread::spawn(move || {
             let msg = match wallpaper::download(&w, &dir) {
-                Ok(p) if set => match wallpaper::set_wallpaper(&p, fa) {
+                Ok(p) if set => match wallpaper::set_wallpaper_monitor(&p, fa, monitor) {
                     Ok(()) => format!("{}: {}", s.status_set, p.display()),
                     Err(e) => format!("{}: {e}", s.status_downloaded_not_set),
                 },
@@ -115,6 +162,47 @@ impl State {
                 Err(e) => format!("{}: {e}", s.status_error),
             };
             let _ = tx.send(Msg::Done(msg));
+        });
+    }
+    fn batch_download(&mut self, items: Vec<Wallpaper>) {
+        if items.is_empty() {
+            return;
+        }
+        for w in &items {
+            self.store.push_history(w);
+        }
+        self.store.save();
+        let dir = self.store.download_dir();
+        let tx = self.tx.clone();
+        let s = self.s();
+        self.status = format!("{} ({} )…", s.batch_download, items.len());
+        std::thread::spawn(move || {
+            let mut ok = 0usize;
+            let mut failed = 0usize;
+            for w in &items {
+                match wallpaper::download(w, &dir) {
+                    Ok(_) => ok += 1,
+                    Err(_) => failed += 1,
+                }
+            }
+            let _ = tx.send(Msg::Done(format!(
+                "{}: {} ✓ / {} ✗ — {}",
+                s.batch_download,
+                ok,
+                failed,
+                dir.display()
+            )));
+        });
+        self.selected_ids.clear();
+    }
+    fn request_preview(&mut self, w: &Wallpaper) {
+        self.preview_image = None;
+        let id = w.id.clone();
+        let url = w.path.clone();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let bytes = api::download_cached(&url, &id, "full");
+            let _ = tx.send(Msg::Preview(id, bytes));
         });
     }
     fn check_update(&mut self) {
@@ -125,11 +213,28 @@ impl State {
         });
     }
     fn poll(&mut self) -> bool {
+        // Idea 4: auto-rotate from favorites on the configured interval.
+        if self.store.auto_rotate && !self.store.favorites.is_empty() && self.store.rotate_hours > 0 {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let interval = self.store.rotate_hours as u64 * 3600;
+            if now.saturating_sub(self.store.last_rotate) >= interval {
+                let idx = self.store.rotate_index % self.store.favorites.len();
+                let w = self.store.favorites[idx].clone();
+                self.store.rotate_index = idx + 1;
+                self.store.last_rotate = now;
+                self.store.save();
+                self.act(w, true);
+                return true;
+            }
+        }
         let mut changed = false;
         while let Ok(m) = self.rx.try_recv() {
             changed = true;
             match m {
-                Msg::Search(Ok(r)) => {
+                Msg::Search(Ok(r), append) => {
                     self.loading = false;
                     self.last_page = r.meta.last_page.max(1);
                     self.total = r.meta.total;
@@ -143,9 +248,19 @@ impl State {
                         "{} {} — {} {} {} {}",
                         self.total, s.results, s.page, self.store.filters.page, s.of, self.last_page
                     );
-                    self.results = r.data;
+                    if append {
+                        let known: HashSet<String> =
+                            self.results.iter().map(|w| w.id.clone()).collect();
+                        self.results
+                            .extend(r.data.into_iter().filter(|w| !known.contains(&w.id)));
+                    } else {
+                        self.results = r.data;
+                    }
                 }
-                Msg::Search(Err(e)) => {
+                Msg::Search(Err(e), append) => {
+                    if append && self.store.filters.page > 1 {
+                        self.store.filters.page -= 1;
+                    }
                     self.loading = false;
                     self.status = e;
                 }
@@ -158,6 +273,19 @@ impl State {
                     }
                 }
                 Msg::Thumb(_, Err(_)) => {}
+                Msg::Preview(id, Ok(bytes)) => {
+                    if self.selected.as_ref().map(|w| &w.id) == Some(&id) {
+                        if let Ok(img) = image::load_from_memory(&bytes) {
+                            let img = img.to_rgba8();
+                            let mut buf =
+                                SharedPixelBuffer::<Rgba8Pixel>::new(img.width(), img.height());
+                            buf.make_mut_bytes().copy_from_slice(img.as_raw());
+                            self.preview_image = Some(Image::from_rgba8(buf));
+                        }
+                    }
+                }
+                Msg::Preview(_, Err(_)) => {}
+                Msg::Monitor(w, h, n) => self.monitor = (w, h, n),
                 Msg::Done(s) => self.status = s,
                 Msg::UpdateCheck(Ok(update::UpdateStatus::UpToDate)) => {
                     self.update_status = self.s().up_to_date.to_string();
@@ -207,8 +335,15 @@ fn color(c: (u8, u8, u8)) -> slint::Color {
     slint::Color::from_rgb_u8(c.0, c.1, c.2)
 }
 
-fn apply_theme(ui: &AppWindow, index: usize) {
-    let p = theme::palette(index);
+fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
+    let mut p = theme::palette(index);
+    // Idea 5: exact accent from the chosen wallpaper when synced.
+    let hex = custom_accent.trim().trim_start_matches('#');
+    if hex.len() == 6 {
+        if let Ok(v) = u32::from_str_radix(hex, 16) {
+            p.accent = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        }
+    }
     let t = ui.global::<Theme>();
     t.set_bg(color(p.bg));
     t.set_panel(color(p.panel));
@@ -299,6 +434,18 @@ fn apply_language(ui: &AppWindow, language: &str) {
     l.set_tagline(s.tagline.into());
     l.set_discover_sub(s.discover_sub.into());
     l.set_set_short(s.set_short.into());
+    l.set_auto_rotate(s.auto_rotate.into());
+    l.set_rotate_hours(s.rotate_hours.into());
+    l.set_theme_sync(s.theme_sync.into());
+    l.set_batch_download(s.batch_download.into());
+    l.set_select_all(s.select_all.into());
+    l.set_clear_selection(s.clear_selection.into());
+    l.set_monitor(s.monitor.into());
+    l.set_all_monitors(s.all_monitors.into());
+    l.set_monitor_detected(s.monitor_detected.into());
+    l.set_apply_monitor_filter(s.apply_monitor_filter.into());
+    l.set_loading_more(s.loading_more.into());
+    l.set_shortcuts_hint(s.shortcuts_hint.into());
 
     ui.set_sorting_options(options(
         SORTINGS.iter().map(|(_, f, e)| if fa { *f } else { *e }.to_string()).collect(),
@@ -345,6 +492,7 @@ fn sync_filters_to_ui(ui: &AppWindow, st: &State) {
     ui.set_color_hex(f.color.clone().into());
     ui.set_api_key(st.store.api_key.clone().into());
     ui.set_download_dir(st.store.download_dir.clone().into());
+    ui.set_rotate_hours(st.store.rotate_hours.to_string().into());
 }
 
 fn read_filters_from_ui(ui: &AppWindow, st: &mut State) {
@@ -384,13 +532,24 @@ fn read_filters_from_ui(ui: &AppWindow, st: &mut State) {
     };
     st.store.api_key = ui.get_api_key().to_string();
     st.store.download_dir = ui.get_download_dir().to_string();
+    if let Ok(h) = ui.get_rotate_hours().trim().parse::<u32>() {
+        st.store.rotate_hours = h.clamp(1, 720);
+    }
 }
 
 fn refresh(ui: &AppWindow, st: &mut State) {
     let view = ui.get_view();
     let items = st.items(view);
+    // Idea 10: request at most 24 new thumbnails per refresh tick.
+    let mut budget = 24;
     for w in &items {
-        st.request_thumb(w);
+        if budget == 0 {
+            break;
+        }
+        if !st.thumbs.contains_key(&w.id) && !st.requested.contains(&w.id) {
+            st.request_thumb(w);
+            budget -= 1;
+        }
     }
     let cards: Vec<CardData> = items
         .iter()
@@ -401,6 +560,7 @@ fn refresh(ui: &AppWindow, st: &mut State) {
             image: st.thumbs.get(&w.id).cloned().unwrap_or_default(),
             has_image: st.thumbs.contains_key(&w.id),
             fav: st.store.is_favorite(&w.id),
+            selected: st.selected_ids.contains(&w.id),
         })
         .collect();
     ui.set_cards_count(cards.len() as i32);
@@ -414,6 +574,21 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         format!("{} {} {} {}", s.page, st.store.filters.page, s.of, st.last_page).into(),
     );
     ui.set_update_status(st.update_status.clone().into());
+    ui.set_selected_count(st.selected_ids.len() as i32);
+    ui.set_auto_rotate(st.store.auto_rotate);
+    ui.set_theme_sync(st.store.theme_sync);
+    ui.set_target_monitor(st.store.target_monitor);
+    ui.set_monitor_count(st.monitor.2 as i32);
+    let s2 = st.s();
+    ui.set_monitor_label(if st.monitor.0 > 0 {
+        format!(
+            "{}: {}x{} • {} {}",
+            s2.monitor_detected, st.monitor.0, st.monitor.1, st.monitor.2, s2.monitor
+        )
+        .into()
+    } else {
+        format!("{}: —", s2.monitor_detected).into()
+    });
     if let Some(w) = items.first() {
         ui.set_featured_title(w.resolution.clone().into());
         ui.set_featured_meta(format!("{} • {} • {}", w.category, w.purity, w.ratio).into());
@@ -427,23 +602,42 @@ fn refresh(ui: &AppWindow, st: &mut State) {
     if let Some(w) = &st.selected {
         ui.set_preview_open(true);
         ui.set_preview_title(format!("Wallhaven {}", w.id).into());
+        // Idea 3: full wallpaper information in the preview.
         ui.set_preview_meta(
             format!(
-                "{} • {} • {} • {}\n{} {} • {} {} • {} {:.1} MB",
+                "{} • {} • {} • {}\n{} {} • {} {} • {} {:.1} MB • {} {}\n{} {} • {} {}\n{}: {}\n{}",
                 w.resolution, w.ratio, w.category, w.purity,
                 s.views, w.views, s.fav_count, w.favorites, s.size,
-                w.file_size as f64 / 1048576.0
+                w.file_size as f64 / 1048576.0, s.file_type, w.file_type,
+                s.created, w.created_at, s.source,
+                if w.source.is_empty() { "—" } else { &w.source },
+                s.colors, w.colors.join(" "),
+                w.url
             )
             .into(),
         );
         ui.set_preview_fav(st.store.is_favorite(&w.id));
-        ui.set_preview_has_image(st.thumbs.contains_key(&w.id));
-        if let Some(img) = st.thumbs.get(&w.id) {
+        if let Some(img) = &st.preview_image {
+            ui.set_preview_has_image(true);
             ui.set_preview_image(img.clone());
+        } else {
+            ui.set_preview_has_image(st.thumbs.contains_key(&w.id));
+            if let Some(img) = st.thumbs.get(&w.id) {
+                ui.set_preview_image(img.clone());
+            }
         }
     } else {
         ui.set_preview_open(false);
     }
+}
+
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        let t = b;
+        b = a % b;
+        a = t;
+    }
+    a.max(1)
 }
 
 fn open_url(url: &str) {
@@ -460,7 +654,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let state = Rc::new(RefCell::new(State::new()));
     {
         let st = state.borrow();
-        apply_theme(&ui, st.store.theme);
+        apply_theme(&ui, st.store.theme, &st.store.custom_accent.clone());
         apply_language(&ui, &st.store.language);
         sync_filters_to_ui(&ui, &st);
     }
@@ -552,6 +746,7 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_card_clicked, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
         if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
             st.request_thumb(&w);
+            st.request_preview(&w);
             st.selected = Some(w);
         }
     });
@@ -584,7 +779,7 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_set_theme, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
         st.store.theme = i.clamp(0, 9) as usize;
         st.store.save();
-        apply_theme(ui, st.store.theme);
+        apply_theme(ui, st.store.theme, &st.store.custom_accent.clone());
     });
     on!(on_check_update, |_ui: &AppWindow, st: &mut State| {
         st.check_update();
@@ -623,6 +818,73 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_ratio_selected, |i|, |ui: &AppWindow, _st: &mut State, i: i32| {
         let r = RATIOS.get(i.max(0) as usize).copied().unwrap_or("");
         ui.set_ratios(r.into());
+    });
+
+    on!(on_load_more, |ui: &AppWindow, st: &mut State| {
+        if ui.get_view() == 0 {
+            st.load_more();
+        }
+    });
+    on!(on_card_select, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
+        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+            if !st.selected_ids.remove(&w.id) {
+                st.selected_ids.insert(w.id);
+            }
+        }
+    });
+    on!(on_select_all, |ui: &AppWindow, st: &mut State| {
+        for w in st.items(ui.get_view()) {
+            st.selected_ids.insert(w.id);
+        }
+    });
+    on!(on_clear_selection, |_ui: &AppWindow, st: &mut State| {
+        st.selected_ids.clear();
+    });
+    on!(on_batch_download, |ui: &AppWindow, st: &mut State| {
+        let items: Vec<Wallpaper> = st
+            .items(ui.get_view())
+            .into_iter()
+            .filter(|w| st.selected_ids.contains(&w.id))
+            .collect();
+        st.batch_download(items);
+    });
+    on!(on_set_auto_rotate, |v|, |_ui: &AppWindow, st: &mut State, v: bool| {
+        st.store.auto_rotate = v;
+        if v && st.store.last_rotate == 0 {
+            // First rotation shortly after enabling, then on interval.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            st.store.last_rotate =
+                now.saturating_sub(st.store.rotate_hours as u64 * 3600).saturating_add(60);
+        }
+        st.store.save();
+    });
+    on!(on_set_theme_sync, |v|, |_ui: &AppWindow, st: &mut State, v: bool| {
+        st.store.theme_sync = v;
+        if !v {
+            st.store.custom_accent.clear();
+        }
+        st.store.save();
+    });
+    on!(on_set_target_monitor, |i|, |_ui: &AppWindow, st: &mut State, i: i32| {
+        st.store.target_monitor = i;
+        st.store.save();
+    });
+    on!(on_apply_monitor_filter, |ui: &AppWindow, st: &mut State| {
+        // Idea 8: suggest atleast + ratio from the primary monitor.
+        let (w, h, _) = st.monitor;
+        if w > 0 && h > 0 {
+            read_filters_from_ui(ui, st);
+            st.store.filters.atleast = format!("{w}x{h}");
+            let g = gcd(w, h);
+            st.store.filters.ratios = format!("{}x{}", w / g, h / g);
+            st.store.filters.page = 1;
+            sync_filters_to_ui(ui, st);
+            ui.set_view(0);
+            st.search();
+        }
     });
 
     let timer = slint::Timer::default();

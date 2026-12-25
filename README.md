@@ -19,11 +19,17 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 - **Full Wallhaven search** — free text, tags, `+tag`, `-tag`, `@user`, `id:123`, `type:png`, `like:wallpaper-id`
 - **Categories** — General / Anime / People
 - **Purity filters** — SFW / Sketchy / NSFW (NSFW requires a Wallhaven API key)
-- **Complete filtering** — sorting (newest, relevance, random, views, favorites, toplist, hot), ascending/descending order, toplist time range, random seed, minimum and exact resolution, aspect ratio, color, excluded tags, pagination
+- **Complete filtering** — sorting (newest, relevance, random, views, favorites, toplist, hot), ascending/descending order, toplist time range, random seed, minimum and exact resolution, aspect ratio, color, excluded tags, infinite scroll
 - **Preview & apply** — large preview, local download, one-click set as desktop wallpaper
 - **Library** — local favorites and history, saved filters and settings
 - **Bilingual UI** — English and Persian (فارسی) with proper RTL layout and the Vazirmatn font
 - **10 color themes** — five light (White Violet, White Blue, White Green, White Orange, White Pink) and five dark (Black Violet, Black Blue, Black Green, Black Amber, Black Rose)
+- **Fast & cached** — thumbnails and previews are cached on disk, so repeat views are instant
+- **Auto-rotate** — optionally change the wallpaper from your favorites every N hours
+- **Theme sync** — optionally match the accent color to the chosen wallpaper
+- **Batch download** — select multiple wallpapers and download them at once
+- **Keyboard shortcuts** — Ctrl+K search, Ctrl+F filters, Ctrl+1..5 navigation, arrows + Enter, D/F/S actions
+- **Monitor aware** — detects your primary monitor resolution and suggests a matching filter; on Windows you can set a wallpaper per monitor
 - **Auto-update** — check for updates in Settings/About; a newer release downloads the installer from GitHub Releases and launches it
 
 ## Install

@@ -73,6 +73,26 @@ pub const THEMES: [Palette; 10] = [
     dark("Black Rose", "مشکی رز", (245, 90, 130)),
 ];
 
+/// Idea 5: pick the palette (same light/dark family as `current`) whose
+/// accent is closest to the wallpaper's dominant color, and return that
+/// color too so the accent can match the wallpaper exactly.
+pub fn nearest_for_color(hex: &str, current: usize) -> Option<(usize, (u8, u8, u8))> {
+    let h = hex.trim().trim_start_matches('#');
+    if h.len() != 6 { return None; }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    let c = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
+    let dark = palette(current).dark;
+    let mut best = (usize::MAX, current);
+    for (i, t) in THEMES.iter().enumerate() {
+        if t.dark != dark { continue; }
+        let d = (t.accent.0 as i32 - c.0 as i32).pow(2)
+            + (t.accent.1 as i32 - c.1 as i32).pow(2)
+            + (t.accent.2 as i32 - c.2 as i32).pow(2);
+        if (d as usize) < best.0 { best = (d as usize, i); }
+    }
+    Some((best.1, c))
+}
+
 pub fn palette(index: usize) -> Palette {
     THEMES.get(index).copied().unwrap_or(THEMES[5])
 }

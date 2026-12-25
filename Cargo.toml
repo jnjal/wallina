@@ -21,10 +21,11 @@ slint-build = "1.19"
 winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Com"] }
 
 [profile.release]
-opt-level = 3
-lto = true
+# Smaller binary + faster cold start (idea 10).
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 strip = true
