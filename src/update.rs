@@ -5,6 +5,52 @@ use serde::Deserialize;
 use std::path::PathBuf;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Effective installed version: the Cargo version, raised to the version
+/// recorded by the installer (registry DisplayVersion / version.txt next
+/// to the exe) when that is higher. The release workflow takes the version
+/// as an input, so the installed copy can be newer than Cargo.toml says;
+/// without this the updater re-downloads the already-installed release.
+pub fn current_version() -> String {
+    let mut best = CURRENT_VERSION.to_string();
+    for cand in [installed_version_file(), installed_version_registry()]
+        .into_iter()
+        .flatten()
+    {
+        if is_newer(&cand, &best) {
+            best = cand.trim().trim_start_matches(['v', 'V']).to_string();
+        }
+    }
+    best
+}
+
+fn installed_version_file() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let text = std::fs::read_to_string(exe.parent()?.join("version.txt")).ok()?;
+    let v = text.trim().to_string();
+    (!parse_version(&v).is_empty()).then_some(v)
+}
+
+#[cfg(windows)]
+fn installed_version_registry() -> Option<String> {
+    let out = std::process::Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Wallina",
+            "/v",
+            "DisplayVersion",
+        ])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let v = text.split_whitespace().last()?.to_string();
+    (!parse_version(&v).is_empty()).then_some(v)
+}
+
+#[cfg(not(windows))]
+fn installed_version_registry() -> Option<String> {
+    None
+}
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/jnjal/wallina/releases/latest";
 
 #[derive(Debug, Deserialize)]
@@ -72,7 +118,7 @@ pub fn check() -> Result<UpdateStatus, String> {
         return Err(format!("GitHub: {}", resp.status()));
     }
     let release: Release = resp.json().map_err(|e| e.to_string())?;
-    if !is_newer(&release.tag_name, CURRENT_VERSION) {
+    if !is_newer(&release.tag_name, &current_version()) {
         return Ok(UpdateStatus::UpToDate);
     }
     let version = release.tag_name.trim_start_matches(['v', 'V']).to_string();
@@ -129,6 +175,14 @@ mod tests {
         assert!(is_newer("v1.0", "0.9.9"));
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("v0.0.9", "0.1.0"));
+        // Equality must never trigger a re-download of the installed release.
+        assert!(!is_newer("v0.1.2", "0.1.2"));
+        assert!(!is_newer("0.1.2", "v0.1.2"));
+        assert!(!is_newer("v0.1.2.0", "0.1.2"));
+        assert!(!is_newer("v0.1.2", "0.1.2.0"));
+        assert!(!is_newer("v1.2.3.4", "1.2.3.4"));
+        assert!(is_newer("v0.1.2.1", "0.1.2"));
+        assert!(!is_newer("v0.1.2", "0.1.3"));
         assert!(!is_newer("garbage", "0.1.0"));
     }
     #[test]

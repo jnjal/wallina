@@ -55,6 +55,9 @@ Section "Install"
   SetOutPath "$INSTDIR"
   File "${EXE}"
   File "..\assets\icon.ico"
+  FileOpen $0 "$INSTDIR\version.txt" w
+  FileWrite $0 "${VERSION}"
+  FileClose $0
 
   ; Start menu + desktop shortcuts
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
@@ -80,6 +83,7 @@ SectionEnd
 Section "Uninstall"
   Delete "$INSTDIR\wallina.exe"
   Delete "$INSTDIR\icon.ico"
+  Delete "$INSTDIR\version.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
