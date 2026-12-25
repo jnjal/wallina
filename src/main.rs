@@ -349,6 +349,13 @@ fn color(c: (u8, u8, u8)) -> slint::Color {
     slint::Color::from_rgb_u8(c.0, c.1, c.2)
 }
 
+fn mix_rgb(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> (u8, u8, u8) {
+    let m = |x: u8, y: u8| -> u8 {
+        (x as f32 * (1.0 - t) + y as f32 * t).round().clamp(0.0, 255.0) as u8
+    };
+    (m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
 fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
     let mut p = theme::palette(index);
     // Idea 5: exact accent from the chosen wallpaper when synced.
@@ -358,6 +365,10 @@ fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
             p.accent = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
         }
     }
+    let accent2 = mix_rgb(p.accent, (255, 79, 216), 0.38);
+    let bg_accent = mix_rgb(p.bg, p.accent, 0.07);
+    let bg_cyan = mix_rgb(p.bg, (34, 211, 238), 0.04);
+    let accent_cyan = mix_rgb(p.accent, (34, 211, 238), 0.60);
     let t = ui.global::<Theme>();
     t.set_bg(color(p.bg));
     t.set_panel(color(p.panel));
@@ -368,6 +379,18 @@ fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
     t.set_border(color(p.border));
     t.set_accent(color(p.accent));
     t.set_accent_text(color(p.accent_text));
+    // Glass / gradient helper colors derived from the active palette.
+    t.set_accent_alt(color(accent2));
+    t.set_accent_soft(color(p.accent).transparentize(0.55));
+    t.set_accent_alt_soft(color(accent2).transparentize(0.75));
+    t.set_accent_glow(color(p.accent).transparentize(0.78));
+    t.set_accent_alt_glow(color(accent_cyan).transparentize(0.82));
+    t.set_bg_accent_tint(color(bg_accent));
+    t.set_bg_cyan_tint(color(bg_cyan));
+    t.set_card_light(color(p.card).transparentize(0.15));
+    t.set_card_deep(color(p.card).transparentize(0.45));
+    t.set_panel_light(color(p.panel).transparentize(0.04));
+    t.set_panel_deep(color(p.panel).transparentize(0.30));
     ui.set_theme_index(index as i32);
 }
 

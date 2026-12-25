@@ -1,12 +1,12 @@
 ; Wallina Windows installer (NSIS)
-; Build: makensis /DVERSION=0.1.3 installer\wallina.nsi
+; Build: makensis /DVERSION=0.2.0 installer\wallina.nsi
 ; Output: Wallina-<version>-setup.exe in the repository root.
 ; Expects the built binary at target\release\wallina.exe
 ; (override with /DEXE=path\to\wallina.exe) and assets\icon.ico
 ; (decode assets\icon.ico.b64 first if the .ico is not present).
 
 !ifndef VERSION
-  !define VERSION "0.1.3"
+  !define VERSION "0.2.0"
 !endif
 !ifndef EXE
   !define EXE "..\target\release\wallina.exe"

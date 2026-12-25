@@ -34,9 +34,9 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 
 ## Install
 
-**Current version: 0.1.3**
+**Current version: 0.2.0**
 
-Download the installer **`Wallina-0.1.3-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
+Download the installer **`Wallina-0.2.0-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
 
 All versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
 
@@ -67,10 +67,10 @@ cargo build --release
 The Windows installer is an NSIS script at `installer/wallina.nsi`:
 
 ```bat
-makensis /DVERSION=0.1.3 installer\wallina.nsi
+makensis /DVERSION=0.2.0 installer\wallina.nsi
 ```
 
-It produces `Wallina-0.1.3-setup.exe` in the repository root.
+It produces `Wallina-0.2.0-setup.exe` in the repository root.
 
 ## License
 

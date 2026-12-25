@@ -1,19 +1,42 @@
-// Wallina — Slint UI redesigned after the reference mockup:
-// dark navigation sidebar, centered search, category chips, featured
-// banner and a clean wallpaper card grid. Bilingual (fa/en) with RTL
-// mirroring, ten color themes (5 light + 5 dark) via the Theme global.
+// Wallina — modern glass/gradient UI.
+// Bilingual (fa/en) with RTL mirroring, ten color themes (5 light + 5 dark)
+// driven from Rust through the Theme global. All public properties,
+// callbacks and globals match the Rust side in src/main.rs.
 import "../assets/fonts/Vazirmatn.ttf";
 
 export global Theme {
-    in-out property <color> bg: #0d0d12;
-    in-out property <color> panel: #14141c;
-    in-out property <color> card: #1a1a24;
-    in-out property <color> input: #20202c;
-    in-out property <color> text: #f0f0f6;
-    in-out property <color> muted: #9696a8;
-    in-out property <color> border: #2c2c3c;
-    in-out property <color> accent: #9669ff;
+    in-out property <color> bg: #0a0b12;
+    in-out property <color> panel: #12141e;
+    in-out property <color> card: #1a1d2c;
+    in-out property <color> input: #1f2233;
+    in-out property <color> text: #f1f2fa;
+    in-out property <color> muted: #9a9eb4;
+    in-out property <color> border: #32354a;
+    in-out property <color> accent: #9466ff;
     in-out property <color> accent-text: #ffffff;
+
+    // Derived palette colors (computed in Rust by apply_theme so gradient
+    // stops stay plain colors and keep the UI in sync with every theme).
+    in-out property <color> accent-alt: #c66bff;
+    in-out property <color> accent-soft: #9466ff73;
+    in-out property <color> accent-alt-soft: #c66bff40;
+    in-out property <color> accent-glow: #9466ff38;
+    in-out property <color> accent-alt-glow: #4d97ff2e;
+    in-out property <color> bg-accent-tint: #13141f;
+    in-out property <color> bg-cyan-tint: #0c1119;
+    in-out property <color> card-light: #1a1d2cd9;
+    in-out property <color> card-deep: #1a1d2c8c;
+    in-out property <color> panel-light: #12141ef5;
+    in-out property <color> panel-deep: #12141eb3;
+
+    // Derived "glass" gradient brushes kept in sync with the palette.
+    out property <brush> accent-grad: @linear-gradient(135deg, accent 0%, accent-alt 100%);
+    out property <brush> accent-grad-soft: @linear-gradient(135deg, accent-soft 0%, accent-alt-soft 100%);
+    out property <brush> bg-grad: @linear-gradient(155deg, bg 0%, bg-accent-tint 55%, bg-cyan-tint 100%);
+    out property <brush> glass-card: @linear-gradient(145deg, card-light 0%, card-deep 100%);
+    out property <brush> glass-panel: @linear-gradient(160deg, panel-light 0%, panel-deep 100%);
+    out property <brush> glass-border: border.transparentize(0.25);
+    out property <brush> glass-border-soft: border.transparentize(0.45);
 }
 
 export global L {
@@ -120,19 +143,31 @@ component Btn inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> active: false;
     callback clicked();
-    height: 36px;
-    border-radius: 10px;
-    background: root.primary || root.active ? Theme.accent : (ta.has-hover ? Theme.input : Theme.card);
+    height: 38px;
+    border-radius: 12px;
+    background: ta.has-hover ? Theme.input : Theme.card.transparentize(0.35);
     border-width: 1px;
-    border-color: root.primary || root.active ? Theme.accent : Theme.border;
-    animate background { duration: 140ms; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    border-color: root.primary || root.active ? Theme.accent.transparentize(0.45) : Theme.glass-border-soft;
+    animate background { duration: 160ms; }
+    animate border-color { duration: 160ms; }
+    Rectangle {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent-grad;
+        opacity: root.primary || root.active ? 1.0 : 0.0;
+        animate opacity { duration: 160ms; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
         text: root.text;
         color: root.primary || root.active ? Theme.accent-text : Theme.text;
         font-size: 13px;
+        font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
     }
 }
 
@@ -141,17 +176,29 @@ component NavItem inherits Rectangle {
     in property <string> text;
     in property <bool> active: false;
     callback clicked();
-    height: 42px;
-    border-radius: 11px;
-    background: root.active ? Theme.accent : (ta.has-hover ? Theme.input : transparent);
-    animate background { duration: 140ms; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    height: 44px;
+    border-radius: 13px;
+    background: ta.has-hover ? Theme.input.transparentize(0.2) : transparent;
+    animate background { duration: 160ms; }
+    Rectangle {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent-grad;
+        drop-shadow-blur: 16px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: Theme.accent.transparentize(0.55);
+        opacity: root.active ? 1.0 : 0.0;
+        animate opacity { duration: 180ms; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
-        x: L.rtl ? parent.width - 40px : 14px;
-        width: 26px;
+        x: L.rtl ? parent.width - 42px : 12px;
+        width: 30px;
         height: parent.height;
         text: root.icon;
-        color: root.active ? Theme.accent-text : Theme.muted;
+        color: root.active ? #ffffff : Theme.muted;
         font-size: 16px;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -161,9 +208,9 @@ component NavItem inherits Rectangle {
         width: parent.width - 58px;
         height: parent.height;
         text: root.text;
-        color: root.active ? Theme.accent-text : Theme.text;
+        color: root.active ? #ffffff : Theme.text;
         font-size: 14px;
-        font-weight: root.active ? 700 : 400;
+        font-weight: root.active ? 700 : 500;
         horizontal-alignment: L.rtl ? right : left;
         vertical-alignment: center;
         overflow: elide;
@@ -174,17 +221,28 @@ component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> active: false;
     callback clicked();
-    height: 34px;
-    border-radius: 17px;
-    background: root.active ? Theme.accent : (ta.has-hover ? Theme.input : Theme.card);
+    height: 36px;
+    border-radius: 18px;
+    background: ta.has-hover ? Theme.input : Theme.card.transparentize(0.35);
     border-width: 1px;
-    border-color: root.active ? Theme.accent : Theme.border;
-    animate background { duration: 140ms; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    border-color: root.active ? Theme.accent.transparentize(0.35) : Theme.glass-border-soft;
+    animate background { duration: 150ms; }
+    animate border-color { duration: 150ms; }
+    Rectangle {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: parent.border-radius;
+        background: Theme.accent-grad;
+        opacity: root.active ? 1.0 : 0.0;
+        animate opacity { duration: 150ms; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
         text: root.text;
         color: root.active ? Theme.accent-text : Theme.text;
         font-size: 13px;
+        font-weight: root.active ? 600 : 500;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -194,12 +252,23 @@ component CircleBtn inherits Rectangle {
     in property <string> text;
     in property <bool> active: false;
     callback clicked();
-    width: 34px;
-    height: 34px;
-    border-radius: 17px;
-    background: root.active ? Theme.accent : #00000088;
-    animate background { duration: 140ms; }
-    ta := TouchArea { clicked => { root.clicked(); } }
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: #0b0d16a8;
+    border-width: 1px;
+    border-color: ta.has-hover ? #ffffff70 : #ffffff38;
+    animate border-color { duration: 140ms; }
+    Rectangle {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: 18px;
+        background: Theme.accent-grad;
+        opacity: root.active ? 1.0 : 0.0;
+        animate opacity { duration: 160ms; }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Text {
         text: root.text;
         color: #ffffff;
@@ -227,30 +296,33 @@ component CheckRow inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
     callback toggled();
-    height: 26px;
+    height: 28px;
     TouchArea {
+        mouse-cursor: pointer;
         clicked => { root.checked = !root.checked; root.toggled(); }
     }
     Rectangle {
-        x: L.rtl ? parent.width - 18px : 0px;
+        x: L.rtl ? parent.width - 20px : 0px;
         y: 4px;
-        width: 18px;
-        height: 18px;
-        border-radius: 5px;
-        background: root.checked ? Theme.accent : Theme.input;
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: root.checked ? Theme.accent : Theme.input.transparentize(0.2);
         border-width: 1px;
-        border-color: root.checked ? Theme.accent : Theme.border;
+        border-color: root.checked ? Theme.accent : Theme.glass-border-soft;
+        animate background { duration: 140ms; }
         Text {
             text: root.checked ? "✓" : "";
             color: Theme.accent-text;
             font-size: 12px;
+            font-weight: 700;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
     }
     Text {
-        x: L.rtl ? 0px : 26px;
-        width: parent.width - 26px;
+        x: L.rtl ? 0px : 28px;
+        width: parent.width - 28px;
         height: parent.height;
         text: root.text;
         color: Theme.text;
@@ -264,25 +336,29 @@ component RadioRow inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked();
-    height: 26px;
-    TouchArea { clicked => { root.clicked(); } }
+    height: 28px;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
     Rectangle {
-        x: L.rtl ? parent.width - 18px : 0px;
+        x: L.rtl ? parent.width - 20px : 0px;
         y: 4px;
-        width: 18px;
-        height: 18px;
-        border-radius: 9px;
-        background: Theme.input;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.input.transparentize(0.2);
         border-width: 1px;
-        border-color: root.selected ? Theme.accent : Theme.border;
+        border-color: root.selected ? Theme.accent : Theme.glass-border-soft;
+        animate border-color { duration: 140ms; }
         Rectangle {
-            x: 4px; y: 4px; width: 8px; height: 8px; border-radius: 4px;
+            x: 5px; y: 5px; width: 8px; height: 8px; border-radius: 4px;
             background: root.selected ? Theme.accent : transparent;
         }
     }
     Text {
-        x: L.rtl ? 0px : 26px;
-        width: parent.width - 26px;
+        x: L.rtl ? 0px : 28px;
+        width: parent.width - 28px;
         height: parent.height;
         text: root.text;
         color: Theme.text;
@@ -300,15 +376,19 @@ component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <bool> password: false;
     callback accepted();
-    height: 40px;
-    border-radius: 12px;
-    background: Theme.input;
+    height: 42px;
+    border-radius: 14px;
+    background: input.has-focus ? Theme.input : Theme.input.transparentize(0.25);
     border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.border;
-    animate border-color { duration: 140ms; }
+    border-color: input.has-focus ? Theme.accent : Theme.glass-border-soft;
+    drop-shadow-blur: input.has-focus ? 16px : 0px;
+    drop-shadow-offset-y: input.has-focus ? 3px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.62);
+    animate background { duration: 150ms; }
+    animate border-color { duration: 150ms; }
     input := TextInput {
-        x: 14px;
-        width: parent.width - 28px;
+        x: 16px;
+        width: parent.width - 32px;
         height: parent.height;
         text <=> root.text;
         color: Theme.text;
@@ -319,14 +399,15 @@ component TextField inherits Rectangle {
         accepted => { root.accepted(); }
     }
     if root.text == "": Text {
-        x: 14px;
-        width: parent.width - 28px;
+        x: 16px;
+        width: parent.width - 32px;
         height: parent.height;
         text: root.placeholder;
         color: Theme.muted;
         font-size: 13px;
         vertical-alignment: center;
         horizontal-alignment: L.rtl ? right : left;
+        overflow: elide;
     }
 }
 
@@ -334,15 +415,15 @@ component Select inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current-index: 0;
     callback selected(int);
-    height: 38px;
-    border-radius: 10px;
-    background: Theme.input;
+    height: 40px;
+    border-radius: 14px;
+    background: Theme.input.transparentize(0.25);
     border-width: 1px;
-    border-color: Theme.border;
-    TouchArea { clicked => { popup.show(); } }
+    border-color: Theme.glass-border-soft;
+    TouchArea { mouse-cursor: pointer; clicked => { popup.show(); } }
     Text {
-        x: 12px;
-        width: parent.width - 38px;
+        x: 14px;
+        width: parent.width - 42px;
         height: parent.height;
         text: root.options[root.current-index];
         color: Theme.text;
@@ -352,7 +433,7 @@ component Select inherits Rectangle {
         overflow: elide;
     }
     Text {
-        x: parent.width - 26px;
+        x: parent.width - 28px;
         width: 16px;
         height: parent.height;
         text: "▾";
@@ -369,19 +450,23 @@ component Select inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.panel;
-            border-radius: 10px;
+            border-radius: 14px;
             border-width: 1px;
             border-color: Theme.border;
             clip: true;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000055;
             Flickable {
                 content-height: root.options.length * 32px + 8px;
                 VerticalLayout {
                     padding: 4px;
                     for opt[i] in root.options: Rectangle {
                         height: 32px;
-                        border-radius: 7px;
+                        border-radius: 9px;
                         background: i == root.current-index ? Theme.accent : (ota.has-hover ? Theme.input : transparent);
                         ota := TouchArea {
+                            mouse-cursor: pointer;
                             clicked => {
                                 root.current-index = i;
                                 root.selected(i);
@@ -412,28 +497,33 @@ component ThemeChoice inherits Rectangle {
     in property <color> swatch-accent;
     in property <bool> selected;
     callback clicked();
-    width: 104px;
-    height: 64px;
-    border-radius: 12px;
-    background: Theme.card;
+    width: 110px;
+    height: 78px;
+    border-radius: 16px;
+    background: Theme.glass-card;
     border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? Theme.accent : Theme.border;
-    TouchArea { clicked => { root.clicked(); } }
+    border-color: root.selected ? Theme.accent : Theme.glass-border-soft;
+    drop-shadow-blur: root.selected ? 18px : 0px;
+    drop-shadow-offset-y: root.selected ? 5px : 0px;
+    drop-shadow-color: Theme.accent.transparentize(0.6);
+    animate border-color { duration: 150ms; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Rectangle {
-        x: 10px; y: 10px; width: 26px; height: 26px; border-radius: 13px;
+        x: 12px; y: 10px; width: 30px; height: 30px; border-radius: 15px;
         background: root.swatch-bg;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.glass-border-soft;
         Rectangle {
-            x: 7px; y: 7px; width: 12px; height: 12px; border-radius: 6px;
+            x: 8px; y: 8px; width: 14px; height: 14px; border-radius: 7px;
             background: root.swatch-accent;
         }
     }
     Text {
-        x: 6px; y: 40px; width: parent.width - 12px;
+        x: 6px; y: 46px; width: parent.width - 12px;
         text: root.name;
         color: Theme.text;
         font-size: 11px;
+        font-weight: root.selected ? 700 : 500;
         horizontal-alignment: center;
         overflow: elide;
     }
@@ -442,10 +532,10 @@ component ThemeChoice inherits Rectangle {
 export component AppWindow inherits Window {
     title: "Wallina";
     icon: @image-url("../assets/icon.png");
-    preferred-width: 1320px;
-    preferred-height: 840px;
-    min-width: 940px;
-    min-height: 620px;
+    preferred-width: 1360px;
+    preferred-height: 860px;
+    min-width: 960px;
+    min-height: 640px;
     background: Theme.bg;
     default-font-family: "Vazirmatn";
     default-font-size: 13px;
@@ -547,98 +637,127 @@ export component AppWindow inherits Window {
     callback set-target-monitor(int);
     callback apply-monitor-filter();
 
-    property <length> nav-w: 238px;
+    property <length> nav-w: 244px;
     property <length> main-x: L.rtl ? 0px : root.nav-w;
     property <length> main-w: root.width - root.nav-w;
-    property <int> cols: max(2, floor((root.main-w - 56px) / 276px));
+    property <int> cols: max(2, floor((root.main-w - 56px) / 294px));
     property <length> card-w: (root.main-w - 56px - (root.cols - 1) * 18px) / root.cols;
-    property <length> card-img-h: root.card-w * 0.5625;
-    property <length> card-h: root.card-img-h + 62px;
+    property <length> card-img-h: (root.card-w - 20px) * 0.5625;
+    property <length> card-h: root.card-img-h + 94px;
     property <int> rows: ceil(root.cards-count / root.cols);
 
-    // ---- Navigation sidebar (mirrored to the right in RTL) ----
+    // ---- Ambient background (gradient + glow blobs) ----
+    Rectangle {
+        x: 0px; y: 0px;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.bg-grad;
+    }
+    Rectangle {
+        x: L.rtl ? parent.width - 620px : -220px;
+        y: -280px;
+        width: 820px;
+        height: 820px;
+        background: @radial-gradient(circle, Theme.accent-glow 0%, transparent 68%);
+    }
+    Rectangle {
+        x: L.rtl ? -240px : parent.width - 560px;
+        y: parent.height - 520px;
+        width: 780px;
+        height: 780px;
+        background: @radial-gradient(circle, Theme.accent-alt-glow 0%, transparent 68%);
+    }
+
+    // ---- Floating glass navigation sidebar (mirrored to the right in RTL) ----
     Rectangle {
         x: L.rtl ? parent.width - root.nav-w : 0px;
         y: 0px;
         width: root.nav-w;
         height: parent.height;
-        background: Theme.panel;
         Rectangle {
-            x: L.rtl ? 0px : parent.width - 1px;
-            width: 1px; height: parent.height; background: Theme.border;
-        }
-        VerticalLayout {
-            padding: 20px;
-            spacing: 6px;
-            alignment: start;
-            HorizontalLayout {
-                spacing: 12px;
-                height: 52px;
-                Image { source: @image-url("../assets/icon.png"); width: 46px; height: 46px; }
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 1px;
-                    Text {
-                        text: "Wallina";
-                        color: Theme.text;
-                        font-size: 22px;
-                        font-weight: 700;
-                        horizontal-alignment: L.rtl ? right : left;
-                    }
-                    Text {
-                        text: L.tagline;
-                        color: Theme.muted;
-                        font-size: 10px;
-                        horizontal-alignment: L.rtl ? right : left;
-                        overflow: elide;
-                    }
-                }
-            }
-            Rectangle { height: 14px; }
-            NavItem { icon: "◈"; text: L.discover; active: root.view == 0; clicked => { root.nav(0); } }
-            NavItem { icon: "↗"; text: L.trending; clicked => { root.trending(); } }
-            NavItem { icon: "♥"; text: L.favorites; active: root.view == 1; clicked => { root.nav(1); } }
-            NavItem { icon: "↓"; text: L.downloads; active: root.view == 2; clicked => { root.nav(2); } }
-            Rectangle { height: 10px; }
-            SectionTitle { text: L.library; }
-            NavItem { icon: "≡"; text: L.filters; active: root.filters-open; clicked => { root.filters-open = !root.filters-open; } }
-            NavItem { icon: "⚙"; text: L.settings; active: root.view == 3; clicked => { root.nav(3); } }
-            NavItem { icon: "◐"; text: L.about; active: root.view == 4; clicked => { root.nav(4); } }
-            Rectangle { vertical-stretch: 1; }
-            Rectangle {
-                height: 64px;
-                border-radius: 14px;
-                background: Theme.card;
-                border-width: 1px;
-                border-color: Theme.border;
+            x: L.rtl ? 12px : 14px;
+            y: 12px;
+            width: parent.width - 26px;
+            height: parent.height - 24px;
+            border-radius: 24px;
+            background: Theme.glass-panel;
+            border-width: 1px;
+            border-color: Theme.glass-border;
+            drop-shadow-blur: 34px;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-color: #00000048;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
                 HorizontalLayout {
-                    padding: 12px;
-                    spacing: 10px;
-                    Image { source: @image-url("../assets/icon.png"); width: 38px; height: 38px; }
+                    spacing: 12px;
+                    height: 54px;
+                    Image { source: @image-url("../assets/icon.png"); width: 46px; height: 46px; }
                     VerticalLayout {
                         alignment: center;
                         spacing: 1px;
                         Text {
                             text: "Wallina";
                             color: Theme.text;
-                            font-size: 13px;
+                            font-size: 21px;
                             font-weight: 700;
                             horizontal-alignment: L.rtl ? right : left;
-                            overflow: elide;
                         }
                         Text {
-                            text: L.version + " 0.1.3";
+                            text: L.tagline;
                             color: Theme.muted;
-                            font-size: 11px;
+                            font-size: 10px;
                             horizontal-alignment: L.rtl ? right : left;
                             overflow: elide;
                         }
                     }
                 }
-            }
-            Btn {
-                text: L.rtl ? "English" : "فارسی";
-                clicked => { root.set-language(L.rtl ? "en" : "fa"); }
+                Rectangle { height: 10px; }
+                NavItem { icon: "◈"; text: L.discover; active: root.view == 0; clicked => { root.nav(0); } }
+                NavItem { icon: "↗"; text: L.trending; clicked => { root.trending(); } }
+                NavItem { icon: "♥"; text: L.favorites; active: root.view == 1; clicked => { root.nav(1); } }
+                NavItem { icon: "↓"; text: L.downloads; active: root.view == 2; clicked => { root.nav(2); } }
+                Rectangle { height: 8px; }
+                SectionTitle { text: L.library; }
+                NavItem { icon: "≡"; text: L.filters; active: root.filters-open; clicked => { root.filters-open = !root.filters-open; } }
+                NavItem { icon: "⚙"; text: L.settings; active: root.view == 3; clicked => { root.nav(3); } }
+                NavItem { icon: "◐"; text: L.about; active: root.view == 4; clicked => { root.nav(4); } }
+                Rectangle { vertical-stretch: 1; }
+                Rectangle {
+                    height: 64px;
+                    border-radius: 16px;
+                    background: Theme.card.transparentize(0.35);
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        Image { source: @image-url("../assets/icon.png"); width: 36px; height: 36px; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: "Wallina";
+                                color: Theme.text;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: L.version + " 0.2.0";
+                                color: Theme.muted;
+                                font-size: 11px;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+                Btn {
+                    text: L.rtl ? "English" : "فارسی";
+                    clicked => { root.set-language(L.rtl ? "en" : "fa"); }
+                }
             }
         }
     }
@@ -649,31 +768,47 @@ export component AppWindow inherits Window {
         y: 0px;
         width: root.main-w;
         height: parent.height;
-        background: Theme.bg;
+        background: transparent;
 
-        // Header with centered search
+        // Floating glass header with centered search
         Rectangle {
-            x: 0px; y: 0px; width: parent.width; height: 68px;
-            background: Theme.bg;
+            x: 20px;
+            y: 14px;
+            width: parent.width - 40px;
+            height: 58px;
+            border-radius: 20px;
+            background: Theme.glass-panel;
+            border-width: 1px;
+            border-color: Theme.glass-border;
+            drop-shadow-blur: 26px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000038;
             HorizontalLayout {
-                padding-left: 28px;
-                padding-right: 28px;
-                padding-top: 14px;
-                padding-bottom: 14px;
-                spacing: 10px;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
                 Rectangle { horizontal-stretch: 1; }
                 search-field := TextField {
                     text <=> root.query;
                     placeholder: "⌕  " + L.search-hint;
-                    width: min(560px, root.main-w - 340px);
+                    width: min(540px, root.main-w - 360px);
+                    height: 42px;
                     accepted => { root.search(); }
                 }
-                Btn { text: L.search; primary: true; width: 96px; height: 40px; clicked => { root.search(); } }
+                Btn {
+                    text: L.search;
+                    primary: true;
+                    width: 100px;
+                    height: 42px;
+                    clicked => { root.search(); }
+                }
                 Btn {
                     text: "≡ " + L.filters;
                     active: root.filters-open;
-                    width: 116px;
-                    height: 40px;
+                    width: 120px;
+                    height: 42px;
                     clicked => { root.filters-open = !root.filters-open; }
                 }
                 Rectangle { horizontal-stretch: 1; }
@@ -682,9 +817,9 @@ export component AppWindow inherits Window {
 
         // Browse / favorites / downloads
         if root.view <= 2: Flickable {
-            x: 0px; y: 68px;
+            x: 0px; y: 86px;
             width: parent.width;
-            height: parent.height - 68px - 46px;
+            height: parent.height - 86px - 68px;
             content-height: browse-layout.preferred-height;
             changed content-y => {
                 if (root.view == 0 && !root.loading
@@ -695,16 +830,17 @@ export component AppWindow inherits Window {
             browse-layout := VerticalLayout {
                 padding-left: 28px;
                 padding-right: 28px;
-                padding-bottom: 24px;
+                padding-top: 8px;
+                padding-bottom: 28px;
                 spacing: 16px;
                 alignment: start;
 
                 VerticalLayout {
-                    spacing: 2px;
+                    spacing: 4px;
                     Text {
                         text: root.view == 0 ? L.discover : (root.view == 1 ? L.favorites : L.downloads);
                         color: Theme.text;
-                        font-size: 30px;
+                        font-size: 34px;
                         font-weight: 700;
                         horizontal-alignment: L.rtl ? right : left;
                     }
@@ -730,10 +866,13 @@ export component AppWindow inherits Window {
 
                 // Featured banner
                 if root.view == 0 && root.cards-count > 0: Rectangle {
-                    height: 218px;
-                    border-radius: 20px;
+                    height: 240px;
+                    border-radius: 26px;
                     background: Theme.card;
                     clip: true;
+                    drop-shadow-blur: 30px;
+                    drop-shadow-offset-y: 12px;
+                    drop-shadow-color: Theme.accent.transparentize(0.78);
                     if root.featured-has-image: Image {
                         source: root.featured-image;
                         width: parent.width;
@@ -743,75 +882,119 @@ export component AppWindow inherits Window {
                     Rectangle {
                         width: parent.width;
                         height: parent.height;
-                        background: @linear-gradient(L.rtl ? 270deg : 90deg, #05050acc 0%, #05050a66 45%, #05050a00 75%);
+                        background: @linear-gradient(L.rtl ? 270deg : 90deg, #05060ce8 0%, #05060c99 42%, #05060c00 78%);
+                    }
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: @linear-gradient(180deg, #05060c00 45%, #05060ccc 100%);
                     }
                     VerticalLayout {
-                        x: L.rtl ? parent.width - 440px : 0px;
-                        width: 440px;
-                        padding: 26px;
-                        spacing: 6px;
+                        x: L.rtl ? parent.width - 480px : 0px;
+                        width: 480px;
+                        height: parent.height;
+                        padding: 28px;
+                        spacing: 8px;
                         alignment: end;
-                        Text {
-                            text: L.featured;
-                            color: Theme.accent;
-                            font-size: 12px;
-                            font-weight: 700;
-                            horizontal-alignment: L.rtl ? right : left;
+                        HorizontalLayout {
+                            alignment: L.rtl ? end : start;
+                            Rectangle {
+                                width: 104px;
+                                height: 26px;
+                                border-radius: 13px;
+                                background: Theme.accent.transparentize(0.72);
+                                border-width: 1px;
+                                border-color: Theme.accent.transparentize(0.35);
+                                Text {
+                                    text: L.featured;
+                                    color: #ffffff;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                         Text {
                             text: root.featured-title;
                             color: #ffffff;
-                            font-size: 30px;
+                            font-size: 32px;
                             font-weight: 700;
                             horizontal-alignment: L.rtl ? right : left;
                             overflow: elide;
                         }
                         Text {
                             text: L.featured-sub + " • " + root.featured-meta;
-                            color: #d8d8e4;
+                            color: #e4e6f2;
                             font-size: 13px;
                             horizontal-alignment: L.rtl ? right : left;
                             overflow: elide;
                         }
                         HorizontalLayout {
-                            alignment: start;
+                            alignment: L.rtl ? end : start;
                             Btn {
                                 text: L.explore + (L.rtl ? " ←" : " →");
                                 primary: true;
-                                width: 150px;
-                                height: 40px;
+                                width: 156px;
+                                height: 42px;
                                 clicked => { root.card-clicked(0); }
                             }
                         }
                     }
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        border-radius: parent.border-radius;
+                        border-width: 1px;
+                        border-color: #ffffff28;
+                        background: transparent;
+                    }
                 }
 
-                if root.cards-count == 0: Text {
-                    text: root.loading ? L.loading : L.empty;
-                    color: Theme.muted;
-                    font-size: 15px;
-                    horizontal-alignment: center;
-                    height: 120px;
-                    vertical-alignment: center;
+                if root.cards-count == 0: Rectangle {
+                    height: 160px;
+                    border-radius: 22px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    Text {
+                        text: root.loading ? L.loading : L.empty;
+                        color: Theme.muted;
+                        font-size: 15px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
                 }
 
                 // Idea 7: batch selection bar
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn { text: L.select-all; width: 130px; clicked => { root.select-all(); } }
-                    Btn { text: L.clear-selection; width: 150px; clicked => { root.clear-selection(); } }
-                    if root.selected-count > 0: Btn {
-                        text: L.batch-download + " (" + root.selected-count + ")";
-                        primary: true;
-                        width: 190px;
-                        clicked => { root.batch-download(); }
+                Rectangle {
+                    height: 58px;
+                    border-radius: 18px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        Btn { text: L.select-all; width: 130px; clicked => { root.select-all(); } }
+                        Btn { text: L.clear-selection; width: 150px; clicked => { root.clear-selection(); } }
+                        if root.selected-count > 0: Btn {
+                            text: L.batch-download + " (" + root.selected-count + ")";
+                            primary: true;
+                            width: 190px;
+                            clicked => { root.batch-download(); }
+                        }
                     }
                 }
 
                 // Card grid
                 Rectangle {
                     height: root.rows * root.card-h + max(0, root.rows - 1) * 18px;
+                    background: transparent;
                     for card[i] in root.cards: Rectangle {
                         x: L.rtl
                             ? parent.width - root.card-w - mod(i, root.cols) * (root.card-w + 18px)
@@ -819,14 +1002,25 @@ export component AppWindow inherits Window {
                         y: floor(i / root.cols) * (root.card-h + 18px);
                         width: root.card-w;
                         height: root.card-h;
+                        border-radius: 20px;
+                        background: Theme.glass-card;
+                        border-width: i == root.focus-index || card.selected ? 2px : 1px;
+                        border-color: (i == root.focus-index) ? Theme.accent : ((card.selected) ? Theme.accent.transparentize(0.25) : ((cta.has-hover) ? Theme.accent.transparentize(0.45) : Theme.glass-border-soft));
+                        drop-shadow-blur: cta.has-hover ? 28px : 0px;
+                        drop-shadow-offset-y: cta.has-hover ? 12px : 0px;
+                        drop-shadow-color: #00000055;
+                        animate border-color { duration: 160ms; }
+                        cta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.card-clicked(i); }
+                        }
                         VerticalLayout {
+                            padding: 10px;
                             spacing: 8px;
                             Rectangle {
                                 height: root.card-img-h;
-                                border-radius: 16px;
+                                border-radius: 14px;
                                 background: Theme.card;
-                                border-width: i == root.focus-index ? 2px : 1px;
-                                border-color: i == root.focus-index ? Theme.accent : Theme.border;
                                 clip: true;
                                 if card.has-image: Image {
                                     source: card.image;
@@ -841,16 +1035,24 @@ export component AppWindow inherits Window {
                                     horizontal-alignment: center;
                                     vertical-alignment: center;
                                 }
-                                TouchArea { clicked => { root.card-clicked(i); } }
+                                Rectangle {
+                                    x: 8px; y: 8px;
+                                    width: parent.width - 16px;
+                                    height: parent.height - 16px;
+                                    border-radius: 10px;
+                                    border-width: 1px;
+                                    border-color: #ffffff1f;
+                                    background: transparent;
+                                }
                                 CircleBtn {
-                                    x: L.rtl ? 10px : parent.width - 44px;
+                                    x: L.rtl ? 10px : parent.width - 46px;
                                     y: 10px;
                                     text: card.fav ? "♥" : "♡";
                                     active: card.fav;
                                     clicked => { root.card-fav(i); }
                                 }
                                 CircleBtn {
-                                    x: L.rtl ? parent.width - 44px : 10px;
+                                    x: L.rtl ? parent.width - 46px : 10px;
                                     y: 10px;
                                     text: card.selected ? "✓" : "○";
                                     active: card.selected;
@@ -874,7 +1076,7 @@ export component AppWindow inherits Window {
                                     Text {
                                         text: card.meta;
                                         color: Theme.muted;
-                                        font-size: 12px;
+                                        font-size: 11px;
                                         horizontal-alignment: L.rtl ? right : left;
                                         overflow: elide;
                                     }
@@ -882,13 +1084,13 @@ export component AppWindow inherits Window {
                                 Btn {
                                     text: L.set-short;
                                     primary: true;
-                                    width: 74px;
+                                    width: 64px;
                                     height: 34px;
                                     clicked => { root.card-set(i); }
                                 }
                                 Btn {
                                     text: "↓";
-                                    width: 40px;
+                                    width: 38px;
                                     height: 34px;
                                     clicked => { root.card-download(i); }
                                 }
@@ -901,107 +1103,189 @@ export component AppWindow inherits Window {
 
         // Settings
         if root.view == 3: Flickable {
-            x: 0px; y: 68px;
+            x: 0px; y: 86px;
             width: parent.width;
-            height: parent.height - 68px;
+            height: parent.height - 86px;
             content-height: settings-layout.preferred-height;
             settings-layout := VerticalLayout {
-                padding: 32px;
-                spacing: 12px;
+                padding-left: 32px;
+                padding-right: 32px;
+                padding-top: 10px;
+                padding-bottom: 40px;
+                spacing: 16px;
                 alignment: start;
-                Text { text: L.settings; color: Theme.text; font-size: 28px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
-                SectionTitle { text: L.language; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn { text: "فارسی"; width: 110px; active: L.rtl; clicked => { root.set-language("fa"); } }
-                    Btn { text: "English"; width: 110px; active: !L.rtl; clicked => { root.set-language("en"); } }
+                Text {
+                    text: L.settings;
+                    color: Theme.text;
+                    font-size: 32px;
+                    font-weight: 700;
+                    horizontal-alignment: L.rtl ? right : left;
                 }
-                SectionTitle { text: L.theme; }
-                FieldLabel { text: L.light-themes; }
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    ThemeChoice { name: L.rtl ? "سفید بنفش" : "White Violet"; swatch-bg: #ffffff; swatch-accent: #7c4dff; selected: root.theme-index == 0; clicked => { root.set-theme(0); } }
-                    ThemeChoice { name: L.rtl ? "سفید آبی" : "White Blue"; swatch-bg: #ffffff; swatch-accent: #1e78e6; selected: root.theme-index == 1; clicked => { root.set-theme(1); } }
-                    ThemeChoice { name: L.rtl ? "سفید سبز" : "White Green"; swatch-bg: #ffffff; swatch-accent: #16a064; selected: root.theme-index == 2; clicked => { root.set-theme(2); } }
-                    ThemeChoice { name: L.rtl ? "سفید نارنجی" : "White Orange"; swatch-bg: #ffffff; swatch-accent: #eb7819; selected: root.theme-index == 3; clicked => { root.set-theme(3); } }
-                    ThemeChoice { name: L.rtl ? "سفید صورتی" : "White Pink"; swatch-bg: #ffffff; swatch-accent: #e6468c; selected: root.theme-index == 4; clicked => { root.set-theme(4); } }
-                }
-                FieldLabel { text: L.dark-themes; }
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: start;
-                    ThemeChoice { name: L.rtl ? "مشکی بنفش" : "Black Violet"; swatch-bg: #14141c; swatch-accent: #9669ff; selected: root.theme-index == 5; clicked => { root.set-theme(5); } }
-                    ThemeChoice { name: L.rtl ? "مشکی آبی" : "Black Blue"; swatch-bg: #14141c; swatch-accent: #469bff; selected: root.theme-index == 6; clicked => { root.set-theme(6); } }
-                    ThemeChoice { name: L.rtl ? "مشکی سبز" : "Black Green"; swatch-bg: #14141c; swatch-accent: #3ccd8c; selected: root.theme-index == 7; clicked => { root.set-theme(7); } }
-                    ThemeChoice { name: L.rtl ? "مشکی کهربایی" : "Black Amber"; swatch-bg: #14141c; swatch-accent: #f5a52d; selected: root.theme-index == 8; clicked => { root.set-theme(8); } }
-                    ThemeChoice { name: L.rtl ? "مشکی رز" : "Black Rose"; swatch-bg: #14141c; swatch-accent: #f55a82; selected: root.theme-index == 9; clicked => { root.set-theme(9); } }
-                }
-                SectionTitle { text: L.auto-rotate; }
-                CheckRow {
-                    text: L.auto-rotate;
-                    checked: root.auto-rotate;
-                    toggled => { root.set-auto-rotate(!root.auto-rotate); }
-                }
-                FieldLabel { text: L.rotate-hours; }
-                TextField { text <=> root.rotate-hours; placeholder: "6"; width: 140px; }
-                CheckRow {
-                    text: L.theme-sync;
-                    checked: root.theme-sync;
-                    toggled => { root.set-theme-sync(!root.theme-sync); }
-                }
-                SectionTitle { text: L.monitor; }
-                FieldLabel { text: root.monitor-label; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn {
-                        text: L.all-monitors;
-                        width: 150px;
-                        active: root.target-monitor == -1;
-                        clicked => { root.set-target-monitor(-1); }
-                    }
-                    for m in 4: Btn {
-                        visible: root.monitor-count > m;
-                        text: L.monitor + " " + (m + 1);
-                        width: 120px;
-                        active: root.target-monitor == m;
-                        clicked => { root.set-target-monitor(m); }
+
+                // Appearance: language + themes
+                Rectangle {
+                    border-radius: 22px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    drop-shadow-blur: 26px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 12px;
+                        alignment: start;
+                        SectionTitle { text: L.language; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn { text: "فارسی"; width: 110px; active: L.rtl; clicked => { root.set-language("fa"); } }
+                            Btn { text: "English"; width: 110px; active: !L.rtl; clicked => { root.set-language("en"); } }
+                        }
+                        SectionTitle { text: L.theme; }
+                        FieldLabel { text: L.light-themes; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            ThemeChoice { name: L.rtl ? "سفید بنفش" : "White Violet"; swatch-bg: #ffffff; swatch-accent: #7c4dff; selected: root.theme-index == 0; clicked => { root.set-theme(0); } }
+                            ThemeChoice { name: L.rtl ? "سفید آبی" : "White Blue"; swatch-bg: #ffffff; swatch-accent: #2575f0; selected: root.theme-index == 1; clicked => { root.set-theme(1); } }
+                            ThemeChoice { name: L.rtl ? "سفید سبز" : "White Green"; swatch-bg: #ffffff; swatch-accent: #10a064; selected: root.theme-index == 2; clicked => { root.set-theme(2); } }
+                            ThemeChoice { name: L.rtl ? "سفید نارنجی" : "White Orange"; swatch-bg: #ffffff; swatch-accent: #f07814; selected: root.theme-index == 3; clicked => { root.set-theme(3); } }
+                            ThemeChoice { name: L.rtl ? "سفید صورتی" : "White Pink"; swatch-bg: #ffffff; swatch-accent: #eb408c; selected: root.theme-index == 4; clicked => { root.set-theme(4); } }
+                        }
+                        FieldLabel { text: L.dark-themes; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            ThemeChoice { name: L.rtl ? "مشکی بنفش" : "Black Violet"; swatch-bg: #12141e; swatch-accent: #9466ff; selected: root.theme-index == 5; clicked => { root.set-theme(5); } }
+                            ThemeChoice { name: L.rtl ? "مشکی آبی" : "Black Blue"; swatch-bg: #12141e; swatch-accent: #4c9eff; selected: root.theme-index == 6; clicked => { root.set-theme(6); } }
+                            ThemeChoice { name: L.rtl ? "مشکی سبز" : "Black Green"; swatch-bg: #12141e; swatch-accent: #34d399; selected: root.theme-index == 7; clicked => { root.set-theme(7); } }
+                            ThemeChoice { name: L.rtl ? "مشکی کهربایی" : "Black Amber"; swatch-bg: #12141e; swatch-accent: #fbb03b; selected: root.theme-index == 8; clicked => { root.set-theme(8); } }
+                            ThemeChoice { name: L.rtl ? "مشکی رز" : "Black Rose"; swatch-bg: #12141e; swatch-accent: #fb7185; selected: root.theme-index == 9; clicked => { root.set-theme(9); } }
+                        }
                     }
                 }
-                Btn {
-                    text: L.apply-monitor-filter;
-                    width: 240px;
-                    clicked => { root.apply-monitor-filter(); }
+
+                // Automation
+                Rectangle {
+                    border-radius: 22px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    drop-shadow-blur: 26px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        alignment: start;
+                        SectionTitle { text: L.auto-rotate; }
+                        CheckRow {
+                            text: L.auto-rotate;
+                            checked: root.auto-rotate;
+                            toggled => { root.set-auto-rotate(!root.auto-rotate); }
+                        }
+                        FieldLabel { text: L.rotate-hours; }
+                        HorizontalLayout {
+                            alignment: start;
+                            TextField { text <=> root.rotate-hours; placeholder: "6"; width: 140px; }
+                        }
+                        CheckRow {
+                            text: L.theme-sync;
+                            checked: root.theme-sync;
+                            toggled => { root.set-theme-sync(!root.theme-sync); }
+                        }
+                    }
                 }
-                FieldLabel { text: L.shortcuts-hint; width: 640px; }
-                SectionTitle { text: L.api-key; }
-                TextField { text <=> root.api-key; placeholder: "Wallhaven API key"; password: true; width: 460px; }
-                FieldLabel { text: L.api-key-note; width: 560px; }
-                SectionTitle { text: L.download-dir; }
-                TextField { text <=> root.download-dir; placeholder: L.download-dir-hint; width: 460px; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn { text: L.save-settings; primary: true; width: 160px; clicked => { root.save-settings(); } }
-                    Btn { text: L.check-update; width: 160px; clicked => { root.check-update(); } }
+
+                // Monitor & shortcuts
+                Rectangle {
+                    border-radius: 22px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    drop-shadow-blur: 26px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        alignment: start;
+                        SectionTitle { text: L.monitor; }
+                        FieldLabel { text: root.monitor-label; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn {
+                                text: L.all-monitors;
+                                width: 130px;
+                                active: root.target-monitor == -1;
+                                clicked => { root.set-target-monitor(-1); }
+                            }
+                            for m in 4: Btn {
+                                visible: root.monitor-count > m;
+                                text: L.monitor + " " + (m + 1);
+                                width: 100px;
+                                active: root.target-monitor == m;
+                                clicked => { root.set-target-monitor(m); }
+                            }
+                        }
+                        Btn {
+                            text: L.apply-monitor-filter;
+                            width: 240px;
+                            clicked => { root.apply-monitor-filter(); }
+                        }
+                        FieldLabel { text: L.shortcuts-hint; width: 560px; }
+                    }
                 }
-                FieldLabel { text: root.update-status; }
-                if root.update-available: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn { text: L.install-update; primary: true; width: 210px; clicked => { root.install-update(); } }
-                    Btn { text: L.later; width: 100px; clicked => { root.dismiss-update(); } }
+
+                // Account & storage
+                Rectangle {
+                    border-radius: 22px;
+                    background: Theme.glass-card;
+                    border-width: 1px;
+                    border-color: Theme.glass-border-soft;
+                    drop-shadow-blur: 26px;
+                    drop-shadow-offset-y: 8px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 10px;
+                        alignment: start;
+                        SectionTitle { text: L.api-key; }
+                        HorizontalLayout {
+                            alignment: start;
+                            TextField { text <=> root.api-key; placeholder: "Wallhaven API key"; password: true; width: 460px; }
+                        }
+                        FieldLabel { text: L.api-key-note; width: 560px; }
+                        SectionTitle { text: L.download-dir; }
+                        HorizontalLayout {
+                            alignment: start;
+                            TextField { text <=> root.download-dir; placeholder: L.download-dir-hint; width: 460px; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn { text: L.save-settings; primary: true; width: 170px; clicked => { root.save-settings(); } }
+                            Btn { text: L.check-update; width: 170px; clicked => { root.check-update(); } }
+                        }
+                        FieldLabel { text: root.update-status; }
+                        if root.update-available: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn { text: L.install-update; primary: true; width: 210px; clicked => { root.install-update(); } }
+                            Btn { text: L.later; width: 100px; clicked => { root.dismiss-update(); } }
+                        }
+                    }
                 }
             }
         }
 
         // About
         if root.view == 4: Flickable {
-            x: 0px; y: 68px;
+            x: 0px; y: 86px;
             width: parent.width;
-            height: parent.height - 68px;
+            height: parent.height - 86px;
             content-height: about-layout.preferred-height;
             about-layout := VerticalLayout {
                 padding: 36px;
@@ -1009,9 +1293,23 @@ export component AppWindow inherits Window {
                 alignment: start;
                 HorizontalLayout {
                     alignment: center;
-                    Image { source: @image-url("../assets/icon.png"); width: 104px; height: 104px; }
+                    Rectangle {
+                        width: 124px;
+                        height: 124px;
+                        border-radius: 62px;
+                        background: Theme.accent-grad-soft;
+                        drop-shadow-blur: 34px;
+                        drop-shadow-offset-y: 8px;
+                        drop-shadow-color: Theme.accent.transparentize(0.55);
+                        Image {
+                            source: @image-url("../assets/icon.png");
+                            x: 10px; y: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height - 20px;
+                        }
+                    }
                 }
-                Text { text: "Wallina"; color: Theme.text; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: "Wallina"; color: Theme.text; font-size: 32px; font-weight: 700; horizontal-alignment: center; }
                 Text { text: L.tagline; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
                 Text {
                     text: L.about-text;
@@ -1026,20 +1324,23 @@ export component AppWindow inherits Window {
                     spacing: 14px;
                     alignment: center;
                     Rectangle {
-                        width: 250px;
-                        border-radius: 16px;
-                        background: Theme.card;
+                        width: 270px;
+                        border-radius: 20px;
+                        background: Theme.glass-card;
                         border-width: 1px;
-                        border-color: Theme.border;
+                        border-color: Theme.glass-border-soft;
+                        drop-shadow-blur: 24px;
+                        drop-shadow-offset-y: 8px;
+                        drop-shadow-color: #00000030;
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 8px;
+                            padding: 20px;
+                            spacing: 10px;
                             alignment: start;
                             SectionTitle { text: L.version; }
                             Text {
-                                text: "0.1.3";
+                                text: "0.2.0";
                                 color: Theme.text;
-                                font-size: 22px;
+                                font-size: 24px;
                                 font-weight: 700;
                                 horizontal-alignment: L.rtl ? right : left;
                             }
@@ -1050,14 +1351,17 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle {
-                        width: 250px;
-                        border-radius: 16px;
-                        background: Theme.card;
+                        width: 270px;
+                        border-radius: 20px;
+                        background: Theme.glass-card;
                         border-width: 1px;
-                        border-color: Theme.border;
+                        border-color: Theme.glass-border-soft;
+                        drop-shadow-blur: 24px;
+                        drop-shadow-offset-y: 8px;
+                        drop-shadow-color: #00000030;
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 8px;
+                            padding: 20px;
+                            spacing: 10px;
                             alignment: start;
                             SectionTitle { text: L.check-update; }
                             Btn {
@@ -1088,14 +1392,17 @@ export component AppWindow inherits Window {
                     spacing: 14px;
                     alignment: center;
                     Rectangle {
-                        width: 250px;
-                        border-radius: 16px;
-                        background: Theme.card;
+                        width: 270px;
+                        border-radius: 20px;
+                        background: Theme.glass-card;
                         border-width: 1px;
-                        border-color: Theme.border;
+                        border-color: Theme.glass-border-soft;
+                        drop-shadow-blur: 24px;
+                        drop-shadow-offset-y: 8px;
+                        drop-shadow-color: #00000030;
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 8px;
+                            padding: 20px;
+                            spacing: 10px;
                             alignment: start;
                             SectionTitle { text: L.website; }
                             Text {
@@ -1113,14 +1420,17 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle {
-                        width: 250px;
-                        border-radius: 16px;
-                        background: Theme.card;
+                        width: 270px;
+                        border-radius: 20px;
+                        background: Theme.glass-card;
                         border-width: 1px;
-                        border-color: Theme.border;
+                        border-color: Theme.glass-border-soft;
+                        drop-shadow-blur: 24px;
+                        drop-shadow-offset-y: 8px;
+                        drop-shadow-color: #00000030;
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 8px;
+                            padding: 20px;
+                            spacing: 10px;
                             alignment: start;
                             SectionTitle { text: L.github-repo; }
                             Text {
@@ -1148,64 +1458,81 @@ export component AppWindow inherits Window {
 
         // Footer (pagination) for browse views
         if root.view <= 2: Rectangle {
-            x: 0px;
-            y: parent.height - 46px;
-            width: parent.width;
+            x: 20px;
+            y: parent.height - 58px;
+            width: parent.width - 40px;
             height: 46px;
-            background: Theme.panel;
-            Rectangle { width: parent.width; height: 1px; background: Theme.border; }
+            border-radius: 15px;
+            background: Theme.glass-panel;
+            border-width: 1px;
+            border-color: Theme.glass-border;
+            drop-shadow-blur: 22px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000030;
             HorizontalLayout {
-                padding-left: 28px;
-                padding-right: 28px;
-                padding-top: 7px;
-                padding-bottom: 7px;
-                spacing: 10px;
+                padding-left: 16px;
+                padding-right: 12px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 8px;
                 Text {
                     text: root.status;
                     color: Theme.muted;
                     font-size: 12px;
                     vertical-alignment: center;
+                    horizontal-alignment: L.rtl ? right : left;
                     horizontal-stretch: 1;
                     overflow: elide;
                 }
+                Btn { text: L.prev; width: 78px; height: 32px; clicked => { root.prev-page(); } }
                 Text {
                     text: root.loading ? L.loading-more : root.page-label;
                     color: Theme.text;
                     font-size: 13px;
+                    font-weight: 600;
                     vertical-alignment: center;
                     horizontal-alignment: center;
                 }
+                Btn { text: L.next; width: 78px; height: 32px; clicked => { root.next-page(); } }
             }
         }
     }
 
     // ---- Filter panel (overlay opposite the nav) ----
     if root.filters-open: Rectangle {
-        x: L.rtl ? 0px : parent.width - 308px;
-        y: 0px;
-        width: 308px;
+        x: 0px; y: 0px;
+        width: parent.width;
         height: parent.height;
-        background: Theme.panel;
+        background: #05060c66;
+        TouchArea { clicked => { root.filters-open = false; } }
+    }
+    if root.filters-open: Rectangle {
+        x: L.rtl ? 12px : parent.width - 340px;
+        y: 12px;
+        width: 328px;
+        height: parent.height - 24px;
+        border-radius: 24px;
+        background: Theme.glass-panel;
         border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 28px;
+        border-color: Theme.glass-border;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 12px;
         drop-shadow-color: #00000066;
-        drop-shadow-offset-x: L.rtl ? 6px : -6px;
         VerticalLayout {
             padding: 18px;
-            spacing: 8px;
+            spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
                 Text {
                     text: L.filters;
                     color: Theme.text;
-                    font-size: 18px;
+                    font-size: 20px;
                     font-weight: 700;
                     horizontal-stretch: 1;
                     vertical-alignment: center;
                     horizontal-alignment: L.rtl ? right : left;
                 }
-                Btn { text: "✕"; width: 38px; clicked => { root.filters-open = false; } }
+                Btn { text: "✕"; width: 38px; height: 36px; clicked => { root.filters-open = false; } }
             }
             Flickable {
                 vertical-stretch: 1;
@@ -1265,7 +1592,7 @@ export component AppWindow inherits Window {
             Btn {
                 text: L.apply-filters;
                 primary: true;
-                height: 42px;
+                height: 44px;
                 clicked => { root.filters-open = false; root.apply-filters(); }
             }
             Btn { text: L.clear-filters; clicked => { root.clear-filters(); } }
@@ -1337,28 +1664,35 @@ export component AppWindow inherits Window {
 
     // Preview overlay
     if root.preview-open: Rectangle {
+        x: 0px; y: 0px;
         width: parent.width;
         height: parent.height;
-        background: #000000aa;
+        background: #05060cc4;
         TouchArea { clicked => { root.preview-close(); } }
         Rectangle {
-            x: (parent.width - 780px) / 2;
-            y: (parent.height - 620px) / 2;
-            width: 780px;
-            height: 620px;
-            border-radius: 20px;
-            background: Theme.panel;
+            x: (parent.width - min(820px, parent.width - 60px)) / 2;
+            y: (parent.height - min(620px, parent.height - 32px)) / 2;
+            width: min(820px, parent.width - 60px);
+            height: min(620px, parent.height - 32px);
+            border-radius: 26px;
+            background: Theme.glass-panel;
             border-width: 1px;
-            border-color: Theme.border;
+            border-color: Theme.glass-border;
+            drop-shadow-blur: 48px;
+            drop-shadow-offset-y: 16px;
+            drop-shadow-color: #00000080;
             clip: true;
             TouchArea { }
             VerticalLayout {
-                padding: 18px;
-                spacing: 12px;
+                padding: 20px;
+                spacing: 10px;
+                alignment: start;
                 Rectangle {
-                    height: 440px;
-                    border-radius: 14px;
-                    background: Theme.input;
+                    height: 300px;
+                    border-radius: 18px;
+                    background: #00000055;
+                    border-width: 1px;
+                    border-color: #ffffff1a;
                     clip: true;
                     if root.preview-has-image: Image {
                         source: root.preview-image;
@@ -1373,8 +1707,8 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                Text { text: root.preview-title; color: Theme.text; font-size: 17px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
-                Text { text: root.preview-meta; color: Theme.muted; font-size: 13px; horizontal-alignment: L.rtl ? right : left; wrap: word-wrap; }
+                Text { text: root.preview-title; color: Theme.text; font-size: 19px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
+                Text { text: root.preview-meta; color: Theme.muted; font-size: 12px; horizontal-alignment: L.rtl ? right : left; wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;

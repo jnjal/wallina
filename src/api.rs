@@ -21,7 +21,7 @@ pub struct Meta { #[serde(default)] pub current_page: u32, #[serde(default)] pub
 pub struct SearchResponse { pub data: Vec<Wallpaper>, #[serde(default)] pub meta: Meta }
 
 pub fn client() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder().user_agent("wallina/0.1.3 (Rust Slint)").timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())
+    reqwest::blocking::Client::builder().user_agent("wallina/0.2.0 (Rust Slint)").timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())
 }
 pub fn search(filters: &Filters, api_key: &str, fa: bool) -> Result<SearchResponse, String> {
     let t = |fa_s: &'static str, en_s: &'static str| if fa { fa_s } else { en_s };

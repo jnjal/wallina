@@ -30,9 +30,9 @@
 
 ## نصب
 
-**نسخه فعلی: 0.1.3**
+**نسخه فعلی: 0.2.0**
 
-اینستالر **`Wallina-0.1.3-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. در Program Files نصب می‌شود و میانبر دسکتاپ و استارت‌منو و آنینستالر دارد.
+اینستالر **`Wallina-0.2.0-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. در Program Files نصب می‌شود و میانبر دسکتاپ و استارت‌منو و آنینستالر دارد.
 
 همه نسخه‌ها در [صفحه Releases](https://github.com/jnjal/wallina/releases) هستند.
 
@@ -63,10 +63,10 @@ cargo build --release
 اینستالر ویندوزی اسکریپت NSIS در `installer/wallina.nsi` است:
 
 ```bat
-makensis /DVERSION=0.1.3 installer\wallina.nsi
+makensis /DVERSION=0.2.0 installer\wallina.nsi
 ```
 
-خروجی `Wallina-0.1.3-setup.exe` در ریشه ریپو ساخته می‌شود.
+خروجی `Wallina-0.2.0-setup.exe` در ریشه ریپو ساخته می‌شود.
 
 ## لایسنس
 
