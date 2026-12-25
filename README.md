@@ -22,46 +22,17 @@ Wallina is a single native binary built with **Rust + egui/eframe** — no Elect
 - **Library** — local favorites and history, saved filters and settings
 - **Dark Persian UI** with lazy-loaded thumbnails
 
-## Download
+## Install
 
-Grab the latest Windows build from the [Actions](../../actions) tab: run (or open the latest run of) the `build-windows` workflow and download the `wallina` artifact containing `wallina.exe`.
+**Current version: 0.1.0**
+
+Download `wallina.exe` from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it — that's it. No installer, no setup.
+
+All versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
 
 ## API key
 
 NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) and paste it into the app's Settings. The key is stored only in your local config file and is sent nowhere except Wallhaven itself.
-
-## Build from source
-
-Requires [Rust](https://rustup.rs).
-
-```bash
-git clone https://github.com/jnjal/wallina.git
-cd wallina
-cargo run --release
-```
-
-Run the tests:
-
-```bash
-cargo test
-cargo build --release
-```
-
-### Windows
-
-```powershell
-cargo build --release
-# output: target\release\wallina.exe
-```
-
-Or use the `build-windows` GitHub Actions workflow (`.github/workflows/build-windows.yml`) to build `wallina.exe` without installing anything.
-
-### Linux
-
-```bash
-cargo build --release
-# output: target/release/wallina
-```
 
 ## How wallpaper setting works
 
@@ -73,6 +44,15 @@ Downloads default to `Pictures/Wallina` (configurable in Settings). Favorites, h
 ## Why egui instead of Tauri/Electron?
 
 One small native binary with no WebView and no Node runtime. Tauri is light too, but needs WebView2 and more tooling; egui builds and tests more simply here and is plenty for an image grid.
+
+## For developers
+
+```bash
+git clone https://github.com/jnjal/wallina.git
+cd wallina
+cargo test
+cargo build --release
+```
 
 ## License
 

@@ -18,46 +18,17 @@
 - **کتابخانه:** علاقه‌مندی‌ها و تاریخچه محلی، فیلترها و تنظیمات ذخیره‌شده
 - رابط تیره فارسی با بارگذاری تنبل بندانگشتی‌ها
 
-## دانلود
+## نصب
 
-آخرین بیلد ویندوز را از تب [Actions](../../actions) بگیر: workflow به نام `build-windows` را اجرا کن (یا آخرین اجرایش را باز کن) و artifact به نام `wallina` شامل `wallina.exe` را دانلود کن.
+**نسخه فعلی: 0.1.0**
+
+فایل `wallina.exe` را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن؛ همین. بدون نصب‌کننده و بدون تنظیمات اضافه.
+
+همه نسخه‌ها در [صفحه Releases](https://github.com/jnjal/wallina/releases) هستند.
 
 ## کلید API
 
 برای NSFW و محتوای کامل، از [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) کلید API بگیر و در تنظیمات اپ واردش کن. کلید فقط در فایل تنظیمات محلی خودت ذخیره می‌شود و جایی فرستاده نمی‌شود جز خود وال‌هیون.
-
-## اجرا از سورس
-
-پیش‌نیاز: [Rust](https://rustup.rs)
-
-```bash
-git clone https://github.com/jnjal/wallina.git
-cd wallina
-cargo run --release
-```
-
-تست‌ها:
-
-```bash
-cargo test
-cargo build --release
-```
-
-### ویندوز
-
-```powershell
-cargo build --release
-# خروجی: target\release\wallina.exe
-```
-
-یا بدون نصب چیزی، workflow `build-windows` در GitHub Actions را اجرا کن تا `wallina.exe` ساخته شود.
-
-### لینوکس
-
-```bash
-cargo build --release
-# خروجی: target/release/wallina
-```
 
 ## ست‌کردن والپیپر چطور کار می‌کند؟
 
@@ -69,6 +40,15 @@ cargo build --release
 ## چرا egui و نه Tauri/Electron؟
 
 یک باینری بومی سبک، بدون WebView و بدون Node. Tauri هم سبک است ولی به WebView2 و ابزارهای بیشتر نیاز دارد؛ egui اینجا ساده‌تر بیلد و تست می‌شود و برای گرید عکس کافی است.
+
+## برای توسعه‌دهنده‌ها
+
+```bash
+git clone https://github.com/jnjal/wallina.git
+cd wallina
+cargo test
+cargo build --release
+```
 
 ## لایسنس
 
