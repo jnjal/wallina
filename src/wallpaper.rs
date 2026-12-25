@@ -1,9 +1,34 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use crate::api::{download_bytes, Wallpaper};
 
+/// Sanitized extension for a downloaded wallpaper (from file_type or the URL
+/// path without query/fragment). Prevents bad names like "jpg?foo=1".
+fn extension_for(w: &Wallpaper) -> String {
+    const ALLOWED: [&str; 7] = ["jpg", "jpeg", "png", "webp", "bmp", "gif", "avif"];
+    let clean = |s: &str| -> Option<String> {
+        let e = s.trim().trim_start_matches('.').to_ascii_lowercase();
+        if ALLOWED.contains(&e.as_str()) { Some(e) } else { None }
+    };
+    if let Some(ext) = w.file_type.rsplit('/').next().and_then(|x| clean(x)) {
+        return ext;
+    }
+    let path = w.path.split(['?', '#']).next().unwrap_or("");
+    let last = path.rsplit('/').next().unwrap_or("");
+    if let Some(ext) = last.rsplit_once('.').and_then(|(_, e)| clean(e)) {
+        return ext;
+    }
+    "jpg".to_string()
+}
+
 pub fn file_name(w: &Wallpaper) -> String {
-    let ext = w.path.rsplit('.').next().filter(|e| e.len() <= 5).unwrap_or("jpg");
-    format!("wallhaven-{}.{ext}", w.id)
+    let id: String = w
+        .id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let id = if id.is_empty() { "image".to_string() } else { id };
+    format!("wallhaven-{id}.{}", extension_for(w))
 }
 pub fn download(w: &Wallpaper, dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -160,5 +185,158 @@ fn set_one_monitor_windows(path: &Path, index: usize) -> Result<(), String> {
     }
 }
 
+/// Open the containing folder in the system file manager.
+pub fn open_folder(path: &Path) {
+    let dir = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| path.to_path_buf())
+    };
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(&dir).spawn();
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    }
+}
+
+/// Copy text to the system clipboard.
+pub fn copy_text(text: &str) {
+    #[cfg(windows)]
+    {
+        if let Ok(mut child) = std::process::Command::new("cmd")
+            .args(["/C", "clip"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+        {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes());
+            }
+            let _ = child.wait();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        for (cmd, args) in [("wl-copy", vec![]), ("xclip", vec!["-selection", "clipboard"]), ("pbcopy", vec![])] {
+            if let Ok(mut child) = std::process::Command::new(cmd)
+                .args(args)
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+            {
+                if let Some(mut stdin) = child.stdin.take() {
+                    let _ = stdin.write_all(text.as_bytes());
+                }
+                let _ = child.wait();
+                return;
+            }
+        }
+    }
+}
+
+/// Toggle launch-at-login via the per-user Windows Run key.
+pub fn set_autostart(enabled: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if enabled {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let cmd = format!("\"{}\" --tray", exe.display());
+            let status = std::process::Command::new("reg")
+                .args(["add", key, "/v", "Wallina", "/t", "REG_SZ", "/d", cmd.as_str(), "/f"])
+                .status()
+                .map_err(|e| e.to_string())?;
+            if !status.success() { return Err("reg add failed".into()); }
+        } else {
+            let _ = std::process::Command::new("reg")
+                .args(["delete", key, "/v", "Wallina", "/f"])
+                .status();
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = enabled;
+        Ok(())
+    }
+}
+
+/// List image files in a folder for the local library.
+pub fn scan_images(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    for e in rd.flatten() {
+        let p = e.path();
+        if !p.is_file() { continue; }
+        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+        if matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif") {
+            if let Some(s) = p.to_str() { out.push(s.to_string()); }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// True when running on battery (used to pause auto-rotation).
+pub fn on_battery() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        unsafe {
+            let mut st: SYSTEM_POWER_STATUS = std::mem::zeroed();
+            if GetSystemPowerStatus(&mut st) != 0 {
+                return st.ACLineStatus == 0;
+            }
+        }
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Current local hour (0..23).
+pub fn local_hour() -> u32 {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::SYSTEMTIME;
+        use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+        unsafe {
+            let mut st: SYSTEMTIME = std::mem::zeroed();
+            GetLocalTime(&mut st);
+            return (st.wHour as u32) % 24;
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        ((secs / 3600) % 24) as u32
+    }
+}
+
 #[cfg(test)]
-mod tests { use super::*; #[test] fn name() { let w=Wallpaper{id:"abc".into(),path:"https://x/y.png".into(),..Default::default()}; assert_eq!(file_name(&w),"wallhaven-abc.png"); } }
+mod tests {
+    use super::*;
+    #[test] fn name() { let w=Wallpaper{id:"abc".into(),path:"https://x/y.png".into(),..Default::default()}; assert_eq!(file_name(&w),"wallhaven-abc.png"); }
+    #[test] fn name_sanitized() {
+        let w = Wallpaper {
+            id: "abc".into(),
+            path: "https://w/image/abc.jpg?token=1#frag".into(),
+            file_type: "image/webp".into(),
+            ..Default::default()
+        };
+        assert_eq!(file_name(&w), "wallhaven-abc.webp");
+        let w2 = Wallpaper { id: "../x".into(), path: "https://w/abc?x=1".into(), ..Default::default() };
+        assert_eq!(file_name(&w2), "wallhaven-x.jpg");
+    }
+    #[test] fn scan_missing_dir() { assert!(scan_images(Path::new("definitely-not-there-xyz")).is_empty()); }
+}

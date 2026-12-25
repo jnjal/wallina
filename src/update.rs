@@ -1,8 +1,11 @@
 //! Update check against GitHub Releases for jnjal/wallina.
 //! Uses the existing reqwest client; no extra dependencies.
 
+use crate::api::{self, DlEvent};
 use serde::Deserialize;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -134,25 +137,65 @@ pub fn check() -> Result<UpdateStatus, String> {
 }
 
 /// Download the installer into the temp directory and return its path.
-pub fn download_installer(url: &str, name: &str) -> Result<PathBuf, String> {
-    let bytes = crate::api::download_bytes(url)?;
+/// Streams to disk so callers can show a live progress bar.
+pub fn download_installer(
+    url: &str,
+    name: &str,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<PathBuf, String> {
     let safe: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
         .collect();
     let path = std::env::temp_dir().join(if safe.is_empty() { "Wallina-setup.exe".into() } else { safe });
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
-    Ok(path)
+    let pause = Arc::new(AtomicBool::new(false));
+    let cancel = Arc::new(AtomicBool::new(false));
+    // Resume a previous partial installer download if one is still around.
+    let initial = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    let mut result: Option<Result<(), String>> = None;
+    api::stream_download(url, &path, initial, pause, cancel, |ev| match ev {
+        DlEvent::Progress(written, total) => on_progress(written, total),
+        DlEvent::Done => result = Some(Ok(())),
+        DlEvent::Failed(e) => result = Some(Err(e)),
+        DlEvent::Canceled => result = Some(Err("Download canceled".into())),
+        DlEvent::Paused(_) => {}
+    });
+    match result {
+        Some(Ok(())) => Ok(path),
+        Some(Err(e)) => Err(e),
+        None => Err("Download failed".into()),
+    }
 }
 
-/// Launch the downloaded installer. On non-Windows it is only downloaded.
+/// Launch the downloaded installer with elevation. On non-Windows it is only downloaded.
 pub fn launch_installer(path: &PathBuf) -> Result<bool, String> {
     #[cfg(windows)]
     {
-        std::process::Command::new(path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(true)
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        let wide = |s: &std::ffi::OsStr| -> Vec<u16> {
+            s.encode_wide().chain(std::iter::once(0)).collect()
+        };
+        // The NSIS installer requires admin rights. Launch it through
+        // ShellExecuteW with the "runas" verb so Windows shows the UAC prompt;
+        // CreateProcess/Command::new fails with ERROR_ELEVATION_REQUIRED.
+        let verb = wide(std::ffi::OsStr::new("runas"));
+        let file = wide(path.as_os_str());
+        let rc = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1, // SW_SHOWNORMAL
+            )
+        };
+        if (rc as isize) > 32 {
+            Ok(true)
+        } else {
+            Err(format!("Could not launch installer (error {})", rc as isize))
+        }
     }
     #[cfg(not(windows))]
     {

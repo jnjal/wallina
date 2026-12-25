@@ -53,6 +53,11 @@ VIAddVersionKey "LegalCopyright" "MIT"
 
 Section "Install"
   SetOutPath "$INSTDIR"
+  ; Stop a running instance first so wallina.exe is not locked during
+  ; in-app self-update (the installer is launched from the app itself).
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM wallina.exe'
+  Pop $0
+  Sleep 500
   File "${EXE}"
   File "..\assets\icon.ico"
   FileOpen $0 "$INSTDIR\version.txt" w
