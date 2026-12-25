@@ -53,10 +53,6 @@ NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.
 
 Downloads default to `Pictures/Wallina` (configurable in Settings). Favorites, history, filters, saved searches, collections, rotation profiles, language, theme, layout, and the API key live in your user config directory. Logs can be opened from Settings.
 
-## Creator
-
-**Alireza (jnjal)** — [GitHub](https://github.com/jnjal) · [jnjal.job@gmail.com](mailto:jnjal.job@gmail.com) · [Telegram @cl_lot](https://t.me/cl_lot)
-
 ## For developers
 
 ```bash
