@@ -127,7 +127,7 @@ fn set_one_monitor_windows(path: &Path, index: usize) -> Result<(), String> {
         data4: [0x9A, 0x89, 0x01, 0x99, 0xBB, 0xB6, 0xF9, 0x3B],
     };
     unsafe {
-        let _ = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED);
+        let _ = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
         let mut obj: *mut c_void = std::ptr::null_mut();
         let hr = CoCreateInstance(
             &CLSID_DESKTOP_WALLPAPER,
