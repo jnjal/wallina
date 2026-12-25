@@ -41,6 +41,7 @@ struct State {
     selected_ids: HashSet<String>,
     monitor: (u32, u32, u32),
     update_status: String,
+    pending_update: Option<(String, String, String)>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
 }
@@ -74,6 +75,7 @@ impl State {
             selected_ids: HashSet::new(),
             monitor: (0, 0, 1),
             update_status: String::new(),
+            pending_update: None,
             tx,
             rx,
         }
@@ -206,11 +208,34 @@ impl State {
         });
     }
     fn check_update(&mut self) {
+        self.pending_update = None;
         self.update_status = self.s().checking_update.to_string();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(Msg::UpdateCheck(update::check()));
         });
+    }
+    fn install_update(&mut self) {
+        if let Some((version, installer_url, installer_name)) = self.pending_update.take() {
+            self.update_status = format!(
+                "{}: {version} — {}",
+                self.s().update_available,
+                self.s().downloading_update
+            );
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                let result = update::download_installer(&installer_url, &installer_name)
+                    .and_then(|p| update::launch_installer(&p).map(|launched| (launched, p)));
+                match result {
+                    Ok((launched, p)) => {
+                        let _ = tx.send(Msg::UpdateDone(Ok(launched), p.display().to_string()));
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Msg::UpdateDone(Err(e), String::new()));
+                    }
+                }
+            });
+        }
     }
     fn poll(&mut self) -> bool {
         // Idea 4: auto-rotate from favorites on the configured interval.
@@ -294,24 +319,13 @@ impl State {
                     self.update_status = format!("{} {version}. {}", self.s().update_available, self.s().update_no_installer);
                 }
                 Msg::UpdateCheck(Ok(update::UpdateStatus::Available { version, installer_url, installer_name })) => {
+                    // Ask first: never download without the user's go-ahead.
                     self.update_status = format!(
                         "{}: {version} — {}",
                         self.s().update_available,
-                        self.s().downloading_update
+                        self.s().update_ask
                     );
-                    let tx = self.tx.clone();
-                    std::thread::spawn(move || {
-                        let result = update::download_installer(&installer_url, &installer_name)
-                            .and_then(|p| update::launch_installer(&p).map(|launched| (launched, p)));
-                        match result {
-                            Ok((launched, p)) => {
-                                let _ = tx.send(Msg::UpdateDone(Ok(launched), p.display().to_string()));
-                            }
-                            Err(e) => {
-                                let _ = tx.send(Msg::UpdateDone(Err(e), String::new()));
-                            }
-                        }
-                    });
+                    self.pending_update = Some((version, installer_url, installer_name));
                 }
                 Msg::UpdateCheck(Err(e)) => {
                     self.update_status = format!("{}: {e}", self.s().update_error);
@@ -446,6 +460,13 @@ fn apply_language(ui: &AppWindow, language: &str) {
     l.set_apply_monitor_filter(s.apply_monitor_filter.into());
     l.set_loading_more(s.loading_more.into());
     l.set_shortcuts_hint(s.shortcuts_hint.into());
+    l.set_website(s.website.into());
+    l.set_github_repo(s.github_repo.into());
+    l.set_star(s.star.into());
+    l.set_release_notes(s.release_notes.into());
+    l.set_report_bug(s.report_bug.into());
+    l.set_install_update(s.install_update.into());
+    l.set_later(s.later.into());
 
     ui.set_sorting_options(options(
         SORTINGS.iter().map(|(_, f, e)| if fa { *f } else { *e }.to_string()).collect(),
@@ -574,6 +595,7 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         format!("{} {} {} {}", s.page, st.store.filters.page, s.of, st.last_page).into(),
     );
     ui.set_update_status(st.update_status.clone().into());
+    ui.set_update_available(st.pending_update.is_some());
     ui.set_selected_count(st.selected_ids.len() as i32);
     ui.set_auto_rotate(st.store.auto_rotate);
     ui.set_theme_sync(st.store.theme_sync);
@@ -783,6 +805,13 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     on!(on_check_update, |_ui: &AppWindow, st: &mut State| {
         st.check_update();
+    });
+    on!(on_install_update, |_ui: &AppWindow, st: &mut State| {
+        st.install_update();
+    });
+    on!(on_dismiss_update, |_ui: &AppWindow, st: &mut State| {
+        st.pending_update = None;
+        st.update_status = String::new();
     });
     on!(on_open_link, |url|, |_ui: &AppWindow, _st: &mut State, url: slint::SharedString| {
         open_url(&url);

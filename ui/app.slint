@@ -96,6 +96,13 @@ export global L {
     in-out property <string> apply-monitor-filter;
     in-out property <string> loading-more;
     in-out property <string> shortcuts-hint;
+    in-out property <string> website;
+    in-out property <string> github-repo;
+    in-out property <string> star;
+    in-out property <string> release-notes;
+    in-out property <string> report-bug;
+    in-out property <string> install-update;
+    in-out property <string> later;
 }
 
 export struct CardData {
@@ -482,6 +489,7 @@ export component AppWindow inherits Window {
     in property <string> page-label;
     in-out property <int> theme-index: 5;
     in property <string> update-status;
+    in property <bool> update-available: false;
     in property <int> selected-count: 0;
     in property <bool> auto-rotate: false;
     in property <bool> theme-sync: false;
@@ -519,6 +527,8 @@ export component AppWindow inherits Window {
     callback set-language(string);
     callback set-theme(int);
     callback check-update();
+    callback install-update();
+    callback dismiss-update();
     callback open-link(string);
     callback preview-close();
     callback preview-set();
@@ -609,7 +619,7 @@ export component AppWindow inherits Window {
                         alignment: center;
                         spacing: 1px;
                         Text {
-                            text: L.rtl ? "علیرضا (jnjal)" : "Alireza (jnjal)";
+                            text: "Wallina";
                             color: Theme.text;
                             font-size: 13px;
                             font-weight: 700;
@@ -617,7 +627,7 @@ export component AppWindow inherits Window {
                             overflow: elide;
                         }
                         Text {
-                            text: L.creator + " • 0.1.3";
+                            text: L.version + " 0.1.3";
                             color: Theme.muted;
                             font-size: 11px;
                             horizontal-alignment: L.rtl ? right : left;
@@ -978,44 +988,162 @@ export component AppWindow inherits Window {
                     Btn { text: L.check-update; width: 160px; clicked => { root.check-update(); } }
                 }
                 FieldLabel { text: root.update-status; }
+                if root.update-available: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn { text: L.install-update; primary: true; width: 210px; clicked => { root.install-update(); } }
+                    Btn { text: L.later; width: 100px; clicked => { root.dismiss-update(); } }
+                }
             }
         }
 
         // About
-        if root.view == 4: VerticalLayout {
+        if root.view == 4: Flickable {
             x: 0px; y: 68px;
             width: parent.width;
             height: parent.height - 68px;
-            padding: 36px;
-            spacing: 12px;
-            alignment: start;
-            HorizontalLayout {
-                alignment: center;
-                Image { source: @image-url("../assets/icon.png"); width: 128px; height: 128px; }
+            content-height: about-layout.preferred-height;
+            about-layout := VerticalLayout {
+                padding: 36px;
+                spacing: 14px;
+                alignment: start;
+                HorizontalLayout {
+                    alignment: center;
+                    Image { source: @image-url("../assets/icon.png"); width: 104px; height: 104px; }
+                }
+                Text { text: "Wallina"; color: Theme.text; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: L.tagline; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
+                Text {
+                    text: L.about-text;
+                    color: Theme.muted;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: 6px; }
+                // Minimal cards: version / update / website / GitHub
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: center;
+                    Rectangle {
+                        width: 250px;
+                        border-radius: 16px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            alignment: start;
+                            SectionTitle { text: L.version; }
+                            Text {
+                                text: "0.1.3";
+                                color: Theme.text;
+                                font-size: 22px;
+                                font-weight: 700;
+                                horizontal-alignment: L.rtl ? right : left;
+                            }
+                            Btn {
+                                text: L.release-notes;
+                                clicked => { root.open-link("https://github.com/jnjal/wallina/releases"); }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 250px;
+                        border-radius: 16px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            alignment: start;
+                            SectionTitle { text: L.check-update; }
+                            Btn {
+                                text: L.check-update;
+                                primary: true;
+                                clicked => { root.check-update(); }
+                            }
+                            if root.update-status != "": Text {
+                                text: root.update-status;
+                                color: Theme.muted;
+                                font-size: 12px;
+                                horizontal-alignment: L.rtl ? right : left;
+                                wrap: word-wrap;
+                            }
+                            if root.update-available: Btn {
+                                text: L.install-update;
+                                primary: true;
+                                clicked => { root.install-update(); }
+                            }
+                            if root.update-available: Btn {
+                                text: L.later;
+                                clicked => { root.dismiss-update(); }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: center;
+                    Rectangle {
+                        width: 250px;
+                        border-radius: 16px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            alignment: start;
+                            SectionTitle { text: L.website; }
+                            Text {
+                                text: "jnjal.github.io";
+                                color: Theme.text;
+                                font-size: 16px;
+                                font-weight: 700;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                            Btn {
+                                text: L.website;
+                                clicked => { root.open-link("https://jnjal.github.io"); }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 250px;
+                        border-radius: 16px;
+                        background: Theme.card;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 8px;
+                            alignment: start;
+                            SectionTitle { text: L.github-repo; }
+                            Text {
+                                text: "jnjal/wallina";
+                                color: Theme.text;
+                                font-size: 16px;
+                                font-weight: 700;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                            Btn {
+                                text: L.star;
+                                primary: true;
+                                clicked => { root.open-link("https://github.com/jnjal/wallina"); }
+                            }
+                            Btn {
+                                text: L.report-bug;
+                                clicked => { root.open-link("https://github.com/jnjal/wallina/issues/new"); }
+                            }
+                        }
+                    }
+                }
             }
-            Text { text: "Wallina"; color: Theme.text; font-size: 32px; font-weight: 700; horizontal-alignment: center; }
-            Text { text: L.tagline; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
-            Text { text: L.version + " 0.1.3"; color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
-            Text { text: L.about-text; color: Theme.text; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
-            Text {
-                text: L.creator + ": " + (L.rtl ? "علیرضا (jnjal)" : "Alireza (jnjal)");
-                color: Theme.text;
-                font-size: 15px;
-                font-weight: 700;
-                horizontal-alignment: center;
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                alignment: center;
-                Btn { text: "GitHub: jnjal"; width: 180px; clicked => { root.open-link("https://github.com/jnjal"); } }
-                Btn { text: "jnjal.job@gmail.com"; width: 220px; clicked => { root.open-link("mailto:jnjal.job@gmail.com"); } }
-                Btn { text: "Telegram: @cl_lot"; width: 200px; clicked => { root.open-link("https://t.me/cl_lot"); } }
-            }
-            HorizontalLayout {
-                alignment: center;
-                Btn { text: L.check-update; primary: true; width: 180px; clicked => { root.check-update(); } }
-            }
-            Text { text: root.update-status; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
         }
 
         // Footer (pagination) for browse views

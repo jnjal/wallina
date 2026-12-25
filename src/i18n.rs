@@ -111,6 +111,14 @@ pub struct Strings {
     pub source: &'static str,
     pub created: &'static str,
     pub file_type: &'static str,
+    pub website: &'static str,
+    pub github_repo: &'static str,
+    pub star: &'static str,
+    pub release_notes: &'static str,
+    pub report_bug: &'static str,
+    pub install_update: &'static str,
+    pub later: &'static str,
+    pub update_ask: &'static str,
 }
 
 pub fn strings(language: &str) -> Strings {
@@ -226,6 +234,14 @@ pub const FA: Strings = Strings {
     source: "منبع",
     created: "تاریخ",
     file_type: "نوع فایل",
+    website: "سایت",
+    github_repo: "ریپوی گیت‌هاب",
+    star: "⭐ ستاره بده",
+    release_notes: "ریلیز نوت",
+    report_bug: "گزارش باگ / پیشنهاد",
+    install_update: "دانلود و نصب آپدیت",
+    later: "بعداً",
+    update_ask: "آپدیت تازه هست. دانلود و نصب شود؟",
 };
 
 pub const EN: Strings = Strings {
@@ -337,6 +353,14 @@ pub const EN: Strings = Strings {
     source: "Source",
     created: "Created",
     file_type: "File type",
+    website: "Website",
+    github_repo: "GitHub repository",
+    star: "⭐ Star",
+    release_notes: "Release notes",
+    report_bug: "Report a bug / suggest",
+    install_update: "Download & install update",
+    later: "Later",
+    update_ask: "A new update is available. Download and install it?",
 };
 
 #[cfg(test)]
