@@ -104,11 +104,7 @@ pub fn pick_installer<'a>(assets: &'a [(String, String)]) -> Option<&'a (String,
 }
 
 pub fn check() -> Result<UpdateStatus, String> {
-    let client = reqwest::blocking::Client::builder()
-        .user_agent(format!("wallina/{CURRENT_VERSION}"))
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::api::client()?;
     let resp = client
         .get(LATEST_RELEASE_URL)
         .header("Accept", "application/vnd.github+json")

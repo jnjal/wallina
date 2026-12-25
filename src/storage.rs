@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use crate::{api::Wallpaper, filters::Filters};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -37,11 +38,16 @@ fn default_language() -> String { "fa".into() }
 fn default_theme() -> usize { 5 }
 impl Store {
     pub fn path() -> PathBuf {
-        if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
-            let _ = std::fs::create_dir_all(d.config_dir());
-            return d.config_dir().join("store.json");
-        }
-        PathBuf::from("wallhaven-store.json")
+        static PATH: OnceLock<PathBuf> = OnceLock::new();
+        PATH.get_or_init(|| {
+            if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
+                let _ = std::fs::create_dir_all(d.config_dir());
+                d.config_dir().join("store.json")
+            } else {
+                PathBuf::from("wallhaven-store.json")
+            }
+        })
+        .clone()
     }
     pub fn load() -> Self {
         let mut s: Self = std::fs::read_to_string(Self::path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
@@ -54,12 +60,18 @@ impl Store {
     }
     /// Idea 1: on-disk thumbnail/preview cache directory.
     pub fn cache_dir() -> PathBuf {
-        if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
-            let dir = d.cache_dir().join("images");
-            let _ = std::fs::create_dir_all(&dir);
-            return dir;
-        }
-        PathBuf::from("wallina-cache")
+        static CACHE: OnceLock<PathBuf> = OnceLock::new();
+        CACHE
+            .get_or_init(|| {
+                if let Some(d) = directories::ProjectDirs::from("ir", "jnjal", "wallina") {
+                    let dir = d.cache_dir().join("images");
+                    let _ = std::fs::create_dir_all(&dir);
+                    dir
+                } else {
+                    PathBuf::from("wallina-cache")
+                }
+            })
+            .clone()
     }
     pub fn download_dir(&self) -> PathBuf {
         if !self.download_dir.trim().is_empty() { return PathBuf::from(self.download_dir.trim()); }

@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 use crate::filters::Filters;
+
+static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct Thumbs { pub large: String, pub original: String, pub small: String }
@@ -21,7 +24,15 @@ pub struct Meta { #[serde(default)] pub current_page: u32, #[serde(default)] pub
 pub struct SearchResponse { pub data: Vec<Wallpaper>, #[serde(default)] pub meta: Meta }
 
 pub fn client() -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::Client::builder().user_agent("wallina/0.2.0 (Rust Slint)").timeout(std::time::Duration::from_secs(30)).build().map_err(|e| e.to_string())
+    if let Some(c) = CLIENT.get() {
+        return Ok(c.clone());
+    }
+    let c = reqwest::blocking::Client::builder()
+        .user_agent("wallina/0.2.0 (Rust Slint)")
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(CLIENT.get_or_init(|| c).clone())
 }
 pub fn search(filters: &Filters, api_key: &str, fa: bool) -> Result<SearchResponse, String> {
     let t = |fa_s: &'static str, en_s: &'static str| if fa { fa_s } else { en_s };

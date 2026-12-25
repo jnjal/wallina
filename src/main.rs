@@ -19,12 +19,30 @@ slint::include_modules!();
 
 enum Msg {
     Search(Result<SearchResponse, String>, bool),
-    Thumb(String, Result<Vec<u8>, String>),
-    Preview(String, Result<Vec<u8>, String>),
+    Thumb(String, Result<(u32, u32, Vec<u8>), String>),
+    Preview(String, Result<(u32, u32, Vec<u8>), String>),
     Monitor(u32, u32, u32),
     Done(String),
     UpdateCheck(Result<update::UpdateStatus, String>),
     UpdateDone(Result<bool, String>, String),
+}
+
+/// Decode compressed image bytes off the UI thread and optionally downscale
+/// so the in-memory RGBA buffers stay small.
+fn decode_image(bytes: &[u8], max_dim: u32) -> Result<(u32, u32, Vec<u8>), String> {
+    let rgba = image::load_from_memory(bytes)
+        .map_err(|e| e.to_string())?
+        .into_rgba8();
+    let (w, h) = (rgba.width(), rgba.height());
+    if max_dim > 0 && (w > max_dim || h > max_dim) {
+        let scale = max_dim as f32 / w.max(h) as f32;
+        let nw = ((w as f32 * scale).round() as u32).max(1);
+        let nh = ((h as f32 * scale).round() as u32).max(1);
+        let small = image::imageops::thumbnail(&rgba, nw, nh);
+        Ok((small.width(), small.height(), small.into_raw()))
+    } else {
+        Ok((w, h, rgba.into_raw()))
+    }
 }
 
 struct State {
@@ -86,11 +104,11 @@ impl State {
     fn fa(&self) -> bool {
         self.store.language != "en"
     }
-    fn items(&self, view: i32) -> Vec<Wallpaper> {
+    fn items_ref(&self, view: i32) -> &[Wallpaper] {
         match view {
-            1 => self.store.favorites.clone(),
-            2 => self.store.history.clone(),
-            _ => self.results.clone(),
+            1 => &self.store.favorites,
+            2 => &self.store.history,
+            _ => &self.results,
         }
     }
     fn search(&mut self) {
@@ -120,18 +138,20 @@ impl State {
         self.store.filters.page += 1;
         self.search_append(true);
     }
-    fn request_thumb(&mut self, w: &Wallpaper) {
-        if self.thumbs.contains_key(&w.id) || self.requested.contains(&w.id) {
+    fn spawn_thumb(&mut self, id: String, url: String) {
+        if self.thumbs.contains_key(&id) || self.requested.contains(&id) {
             return;
         }
-        self.requested.insert(w.id.clone());
-        let id = w.id.clone();
-        let url = w.thumbs.large.clone();
+        self.requested.insert(id.clone());
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let bytes = api::download_cached(&url, &id, "thumb");
+            let bytes = api::download_cached(&url, &id, "thumb")
+                .and_then(|b| decode_image(&b, 640));
             let _ = tx.send(Msg::Thumb(id, bytes));
         });
+    }
+    fn request_thumb(&mut self, w: &Wallpaper) {
+        self.spawn_thumb(w.id.clone(), w.thumbs.large.clone());
     }
     fn act(&mut self, w: Wallpaper, set: bool) {
         self.store.push_history(&w);
@@ -203,7 +223,8 @@ impl State {
         let url = w.path.clone();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let bytes = api::download_cached(&url, &id, "full");
+            let bytes = api::download_cached(&url, &id, "full")
+                .and_then(|b| decode_image(&b, 1600));
             let _ = tx.send(Msg::Preview(id, bytes));
         });
     }
@@ -289,24 +310,17 @@ impl State {
                     self.loading = false;
                     self.status = e;
                 }
-                Msg::Thumb(id, Ok(bytes)) => {
-                    if let Ok(img) = image::load_from_memory(&bytes) {
-                        let img = img.to_rgba8();
-                        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(img.width(), img.height());
-                        buf.make_mut_bytes().copy_from_slice(img.as_raw());
-                        self.thumbs.insert(id, Image::from_rgba8(buf));
-                    }
+                Msg::Thumb(id, Ok((w, h, raw))) => {
+                    let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+                    buf.make_mut_bytes().copy_from_slice(&raw);
+                    self.thumbs.insert(id, Image::from_rgba8(buf));
                 }
                 Msg::Thumb(_, Err(_)) => {}
-                Msg::Preview(id, Ok(bytes)) => {
+                Msg::Preview(id, Ok((w, h, raw))) => {
                     if self.selected.as_ref().map(|w| &w.id) == Some(&id) {
-                        if let Ok(img) = image::load_from_memory(&bytes) {
-                            let img = img.to_rgba8();
-                            let mut buf =
-                                SharedPixelBuffer::<Rgba8Pixel>::new(img.width(), img.height());
-                            buf.make_mut_bytes().copy_from_slice(img.as_raw());
-                            self.preview_image = Some(Image::from_rgba8(buf));
-                        }
+                        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+                        buf.make_mut_bytes().copy_from_slice(&raw);
+                        self.preview_image = Some(Image::from_rgba8(buf));
                     }
                 }
                 Msg::Preview(_, Err(_)) => {}
@@ -582,18 +596,20 @@ fn read_filters_from_ui(ui: &AppWindow, st: &mut State) {
 
 fn refresh(ui: &AppWindow, st: &mut State) {
     let view = ui.get_view();
-    let items = st.items(view);
-    // Idea 10: request at most 24 new thumbnails per refresh tick.
-    let mut budget = 24;
-    for w in &items {
-        if budget == 0 {
-            break;
-        }
-        if !st.thumbs.contains_key(&w.id) && !st.requested.contains(&w.id) {
-            st.request_thumb(w);
-            budget -= 1;
-        }
+    // Request pending thumbnails in a small batch, then borrow the current
+    // list immutably to avoid cloning every wallpaper on each refresh.
+    let pending: Vec<(String, String)> = st
+        .items_ref(view)
+        .iter()
+        .filter(|w| !st.thumbs.contains_key(&w.id) && !st.requested.contains(&w.id))
+        .take(8)
+        .map(|w| (w.id.clone(), w.thumbs.large.clone()))
+        .collect();
+    for (id, url) in pending {
+        st.spawn_thumb(id, url);
     }
+    let fav_ids: HashSet<&str> = st.store.favorites.iter().map(|w| w.id.as_str()).collect();
+    let items = st.items_ref(view);
     let cards: Vec<CardData> = items
         .iter()
         .map(|w| CardData {
@@ -602,7 +618,7 @@ fn refresh(ui: &AppWindow, st: &mut State) {
             meta: format!("{} • {} • {}", w.category, w.purity, w.ratio).into(),
             image: st.thumbs.get(&w.id).cloned().unwrap_or_default(),
             has_image: st.thumbs.contains_key(&w.id),
-            fav: st.store.is_favorite(&w.id),
+            fav: fav_ids.contains(w.id.as_str()),
             selected: st.selected_ids.contains(&w.id),
         })
         .collect();
@@ -788,24 +804,28 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     on!(on_card_clicked, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
-        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+        let target = st.items_ref(ui.get_view()).get(i.max(0) as usize).cloned();
+        if let Some(w) = target {
             st.request_thumb(&w);
             st.request_preview(&w);
             st.selected = Some(w);
         }
     });
     on!(on_card_set, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
-        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+        let target = st.items_ref(ui.get_view()).get(i.max(0) as usize).cloned();
+        if let Some(w) = target {
             st.act(w, true);
         }
     });
     on!(on_card_download, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
-        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+        let target = st.items_ref(ui.get_view()).get(i.max(0) as usize).cloned();
+        if let Some(w) = target {
             st.act(w, false);
         }
     });
     on!(on_card_fav, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
-        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+        let target = st.items_ref(ui.get_view()).get(i.max(0) as usize).cloned();
+        if let Some(w) = target {
             st.store.toggle_favorite(&w);
             st.store.save();
         }
@@ -840,6 +860,7 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     on!(on_preview_close, |_ui: &AppWindow, st: &mut State| {
         st.selected = None;
+        st.preview_image = None;
     });
     on!(on_preview_set, |_ui: &AppWindow, st: &mut State| {
         if let Some(w) = st.selected.clone() {
@@ -877,26 +898,35 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     on!(on_card_select, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
-        if let Some(w) = st.items(ui.get_view()).get(i.max(0) as usize).cloned() {
+        let target = st.items_ref(ui.get_view()).get(i.max(0) as usize).cloned();
+        if let Some(w) = target {
             if !st.selected_ids.remove(&w.id) {
                 st.selected_ids.insert(w.id);
             }
         }
     });
     on!(on_select_all, |ui: &AppWindow, st: &mut State| {
-        for w in st.items(ui.get_view()) {
-            st.selected_ids.insert(w.id);
+        let ids: Vec<String> = st
+            .items_ref(ui.get_view())
+            .iter()
+            .map(|w| w.id.clone())
+            .collect();
+        for id in ids {
+            st.selected_ids.insert(id);
         }
     });
     on!(on_clear_selection, |_ui: &AppWindow, st: &mut State| {
         st.selected_ids.clear();
     });
     on!(on_batch_download, |ui: &AppWindow, st: &mut State| {
-        let items: Vec<Wallpaper> = st
-            .items(ui.get_view())
-            .into_iter()
-            .filter(|w| st.selected_ids.contains(&w.id))
-            .collect();
+        let items: Vec<Wallpaper> = {
+            let view = ui.get_view();
+            st.items_ref(view)
+                .iter()
+                .filter(|w| st.selected_ids.contains(&w.id))
+                .cloned()
+                .collect()
+        };
         st.batch_download(items);
     });
     on!(on_set_auto_rotate, |v|, |_ui: &AppWindow, st: &mut State, v: bool| {
