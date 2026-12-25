@@ -288,6 +288,17 @@ fn apply_language(ui: &AppWindow, language: &str) {
     l.set_creator(s.creator.into());
     l.set_version(s.version.into());
     l.set_check_update(s.check_update.into());
+    l.set_discover(s.discover.into());
+    l.set_trending(s.trending.into());
+    l.set_downloads(s.downloads.into());
+    l.set_filters(s.filters.into());
+    l.set_featured(s.featured.into());
+    l.set_featured_sub(s.featured_sub.into());
+    l.set_explore(s.explore.into());
+    l.set_library(s.library.into());
+    l.set_tagline(s.tagline.into());
+    l.set_discover_sub(s.discover_sub.into());
+    l.set_set_short(s.set_short.into());
 
     ui.set_sorting_options(options(
         SORTINGS.iter().map(|(_, f, e)| if fa { *f } else { *e }.to_string()).collect(),
@@ -385,7 +396,8 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         .iter()
         .map(|w| CardData {
             id: w.id.clone().into(),
-            meta: format!("{} • {} • {}", w.resolution, w.category, w.purity).into(),
+            title: w.resolution.clone().into(),
+            meta: format!("{} • {} • {}", w.category, w.purity, w.ratio).into(),
             image: st.thumbs.get(&w.id).cloned().unwrap_or_default(),
             has_image: st.thumbs.contains_key(&w.id),
             fav: st.store.is_favorite(&w.id),
@@ -402,6 +414,16 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         format!("{} {} {} {}", s.page, st.store.filters.page, s.of, st.last_page).into(),
     );
     ui.set_update_status(st.update_status.clone().into());
+    if let Some(w) = items.first() {
+        ui.set_featured_title(w.resolution.clone().into());
+        ui.set_featured_meta(format!("{} • {} • {}", w.category, w.purity, w.ratio).into());
+        ui.set_featured_has_image(st.thumbs.contains_key(&w.id));
+        if let Some(img) = st.thumbs.get(&w.id) {
+            ui.set_featured_image(img.clone());
+        }
+    } else {
+        ui.set_featured_has_image(false);
+    }
     if let Some(w) = &st.selected {
         ui.set_preview_open(true);
         ui.set_preview_title(format!("Wallhaven {}", w.id).into());
@@ -488,6 +510,28 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     on!(on_nav, |view|, |ui: &AppWindow, _st: &mut State, view: i32| {
         ui.set_view(view);
+    });
+    on!(on_trending, |ui: &AppWindow, st: &mut State| {
+        ui.set_sorting_index(5); // toplist
+        read_filters_from_ui(ui, st);
+        st.store.filters.page = 1;
+        ui.set_view(0);
+        st.search();
+    });
+    on!(on_chip, |i|, |ui: &AppWindow, st: &mut State, i: i32| {
+        match i {
+            0 => { ui.set_general(true); ui.set_anime(true); ui.set_people(true); }
+            1 => { ui.set_general(true); ui.set_anime(false); ui.set_people(false); }
+            2 => { ui.set_general(false); ui.set_anime(true); ui.set_people(false); }
+            3 => { ui.set_general(false); ui.set_anime(false); ui.set_people(true); }
+            4 => { let v = !ui.get_sfw(); ui.set_sfw(v); }
+            5 => { let v = !ui.get_sketchy(); ui.set_sketchy(v); }
+            _ => {}
+        }
+        read_filters_from_ui(ui, st);
+        st.store.filters.page = 1;
+        ui.set_view(0);
+        st.search();
     });
     on!(on_prev_page, |ui: &AppWindow, st: &mut State| {
         if st.store.filters.page > 1 {

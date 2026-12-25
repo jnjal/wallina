@@ -1,5 +1,7 @@
-// Wallina — minimal Slint UI. Bilingual (fa/en) with RTL mirroring,
-// ten color themes (5 light + 5 dark) driven by the Theme global.
+// Wallina — Slint UI redesigned after the reference mockup:
+// dark navigation sidebar, centered search, category chips, featured
+// banner and a clean wallpaper card grid. Bilingual (fa/en) with RTL
+// mirroring, ten color themes (5 light + 5 dark) via the Theme global.
 import "../assets/fonts/Vazirmatn.ttf";
 
 export global Theme {
@@ -71,10 +73,22 @@ export global L {
     in-out property <string> creator;
     in-out property <string> version;
     in-out property <string> check-update;
+    in-out property <string> discover;
+    in-out property <string> trending;
+    in-out property <string> downloads;
+    in-out property <string> filters;
+    in-out property <string> featured;
+    in-out property <string> featured-sub;
+    in-out property <string> explore;
+    in-out property <string> library;
+    in-out property <string> tagline;
+    in-out property <string> discover-sub;
+    in-out property <string> set-short;
 }
 
 export struct CardData {
     id: string,
+    title: string,
     meta: string,
     image: image,
     has-image: bool,
@@ -86,16 +100,90 @@ component Btn inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> active: false;
     callback clicked();
-    height: 34px;
-    border-radius: 8px;
+    height: 36px;
+    border-radius: 10px;
     background: root.primary || root.active ? Theme.accent : (ta.has-hover ? Theme.input : Theme.card);
     border-width: 1px;
     border-color: root.primary || root.active ? Theme.accent : Theme.border;
+    animate background { duration: 140ms; }
     ta := TouchArea { clicked => { root.clicked(); } }
     Text {
         text: root.text;
         color: root.primary || root.active ? Theme.accent-text : Theme.text;
         font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    height: 42px;
+    border-radius: 11px;
+    background: root.active ? Theme.accent : (ta.has-hover ? Theme.input : transparent);
+    animate background { duration: 140ms; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text {
+        x: L.rtl ? parent.width - 40px : 14px;
+        width: 26px;
+        height: parent.height;
+        text: root.icon;
+        color: root.active ? Theme.accent-text : Theme.muted;
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Text {
+        x: L.rtl ? 12px : 46px;
+        width: parent.width - 58px;
+        height: parent.height;
+        text: root.text;
+        color: root.active ? Theme.accent-text : Theme.text;
+        font-size: 14px;
+        font-weight: root.active ? 700 : 400;
+        horizontal-alignment: L.rtl ? right : left;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    height: 34px;
+    border-radius: 17px;
+    background: root.active ? Theme.accent : (ta.has-hover ? Theme.input : Theme.card);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    animate background { duration: 140ms; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.text;
+        color: root.active ? Theme.accent-text : Theme.text;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component CircleBtn inherits Rectangle {
+    in property <string> text;
+    in property <bool> active: false;
+    callback clicked();
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: root.active ? Theme.accent : #00000088;
+    animate background { duration: 140ms; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+    Text {
+        text: root.text;
+        color: #ffffff;
+        font-size: 15px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -189,14 +277,15 @@ component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <bool> password: false;
     callback accepted();
-    height: 36px;
-    border-radius: 8px;
+    height: 40px;
+    border-radius: 12px;
     background: Theme.input;
     border-width: 1px;
     border-color: input.has-focus ? Theme.accent : Theme.border;
+    animate border-color { duration: 140ms; }
     input := TextInput {
-        x: 10px;
-        width: parent.width - 20px;
+        x: 14px;
+        width: parent.width - 28px;
         height: parent.height;
         text <=> root.text;
         color: Theme.text;
@@ -207,8 +296,8 @@ component TextField inherits Rectangle {
         accepted => { root.accepted(); }
     }
     if root.text == "": Text {
-        x: 10px;
-        width: parent.width - 20px;
+        x: 14px;
+        width: parent.width - 28px;
         height: parent.height;
         text: root.placeholder;
         color: Theme.muted;
@@ -222,15 +311,15 @@ component Select inherits Rectangle {
     in property <[string]> options;
     in-out property <int> current-index: 0;
     callback selected(int);
-    height: 36px;
-    border-radius: 8px;
+    height: 38px;
+    border-radius: 10px;
     background: Theme.input;
     border-width: 1px;
     border-color: Theme.border;
     TouchArea { clicked => { popup.show(); } }
     Text {
-        x: 10px;
-        width: parent.width - 34px;
+        x: 12px;
+        width: parent.width - 38px;
         height: parent.height;
         text: root.options[root.current-index];
         color: Theme.text;
@@ -240,7 +329,7 @@ component Select inherits Rectangle {
         overflow: elide;
     }
     Text {
-        x: parent.width - 24px;
+        x: parent.width - 26px;
         width: 16px;
         height: parent.height;
         text: "▾";
@@ -257,7 +346,7 @@ component Select inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.panel;
-            border-radius: 8px;
+            border-radius: 10px;
             border-width: 1px;
             border-color: Theme.border;
             clip: true;
@@ -267,7 +356,7 @@ component Select inherits Rectangle {
                     padding: 4px;
                     for opt[i] in root.options: Rectangle {
                         height: 32px;
-                        border-radius: 6px;
+                        border-radius: 7px;
                         background: i == root.current-index ? Theme.accent : (ota.has-hover ? Theme.input : transparent);
                         ota := TouchArea {
                             clicked => {
@@ -277,8 +366,8 @@ component Select inherits Rectangle {
                             }
                         }
                         Text {
-                            x: 8px;
-                            width: parent.width - 16px;
+                            x: 10px;
+                            width: parent.width - 20px;
                             height: parent.height;
                             text: opt;
                             color: i == root.current-index ? Theme.accent-text : Theme.text;
@@ -302,7 +391,7 @@ component ThemeChoice inherits Rectangle {
     callback clicked();
     width: 104px;
     height: 64px;
-    border-radius: 10px;
+    border-radius: 12px;
     background: Theme.card;
     border-width: root.selected ? 2px : 1px;
     border-color: root.selected ? Theme.accent : Theme.border;
@@ -330,10 +419,10 @@ component ThemeChoice inherits Rectangle {
 export component AppWindow inherits Window {
     title: "Wallina";
     icon: @image-url("../assets/icon.png");
-    preferred-width: 1280px;
-    preferred-height: 820px;
-    min-width: 900px;
-    min-height: 600px;
+    preferred-width: 1320px;
+    preferred-height: 840px;
+    min-width: 940px;
+    min-height: 620px;
     background: Theme.bg;
     default-font-family: "Vazirmatn";
     default-font-size: 13px;
@@ -366,7 +455,8 @@ export component AppWindow inherits Window {
     in property <[string]> ratio-options;
     in property <[string]> color-options;
 
-    in-out property <int> view: 0; // 0 browse 1 favorites 2 history 3 settings 4 about
+    in-out property <int> view: 0; // 0 discover 1 favorites 2 downloads/history 3 settings 4 about
+    in-out property <bool> filters-open: false;
     in property <[CardData]> cards;
     in property <int> cards-count: 0;
     in property <string> status;
@@ -376,6 +466,11 @@ export component AppWindow inherits Window {
     in property <string> page-label;
     in-out property <int> theme-index: 5;
     in property <string> update-status;
+
+    in property <image> featured-image;
+    in property <bool> featured-has-image: false;
+    in property <string> featured-title;
+    in property <string> featured-meta;
 
     in property <bool> preview-open: false;
     in property <image> preview-image;
@@ -388,6 +483,8 @@ export component AppWindow inherits Window {
     callback apply-filters();
     callback clear-filters();
     callback nav(int);
+    callback trending();
+    callback chip(int);
     callback prev-page();
     callback next-page();
     callback card-clicked(int);
@@ -407,189 +504,342 @@ export component AppWindow inherits Window {
     callback color-selected(int);
     callback ratio-selected(int);
 
-    property <length> sidebar-w: 272px;
-    property <length> content-x: L.rtl ? 0px : root.sidebar-w;
-    property <length> content-w: root.width - root.sidebar-w;
-    property <int> cols: max(1, floor((root.content-w - 24px) / 292px));
+    property <length> nav-w: 238px;
+    property <length> main-x: L.rtl ? 0px : root.nav-w;
+    property <length> main-w: root.width - root.nav-w;
+    property <int> cols: max(2, floor((root.main-w - 56px) / 276px));
+    property <length> card-w: (root.main-w - 56px - (root.cols - 1) * 18px) / root.cols;
+    property <length> card-img-h: root.card-w * 0.5625;
+    property <length> card-h: root.card-img-h + 62px;
+    property <int> rows: ceil(root.cards-count / root.cols);
 
-    // Header
+    // ---- Navigation sidebar (mirrored to the right in RTL) ----
     Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: 60px;
-        background: Theme.panel;
-        Rectangle { y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.border; }
-        HorizontalLayout {
-            padding: 12px;
-            spacing: 10px;
-            Image { source: @image-url("../assets/icon.png"); width: 36px; height: 36px; }
-            Text {
-                text: "Wallina";
-                color: Theme.text;
-                font-size: 19px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            TextField {
-                text <=> root.query;
-                placeholder: L.search-hint;
-                horizontal-stretch: 1;
-                accepted => { root.search(); }
-            }
-            Btn { text: L.search; primary: true; width: 96px; clicked => { root.search(); } }
-            Btn { text: L.browse; active: root.view == 0; width: 76px; clicked => { root.nav(0); } }
-            Btn { text: "♥ " + L.favorites; active: root.view == 1; width: 128px; clicked => { root.nav(1); } }
-            Btn { text: L.history; active: root.view == 2; width: 84px; clicked => { root.nav(2); } }
-            Btn { text: L.settings; active: root.view == 3; width: 84px; clicked => { root.nav(3); } }
-            Btn { text: L.about; active: root.view == 4; width: 76px; clicked => { root.nav(4); } }
-            Btn { text: L.rtl ? "EN" : "فا"; width: 52px; clicked => { root.set-language(L.rtl ? "en" : "fa"); } }
-        }
-    }
-
-    // Sidebar (filters) — mirrored to the right in RTL
-    Rectangle {
-        x: L.rtl ? parent.width - root.sidebar-w : 0px;
-        y: 60px;
-        width: root.sidebar-w;
-        height: parent.height - 60px - 44px;
+        x: L.rtl ? parent.width - root.nav-w : 0px;
+        y: 0px;
+        width: root.nav-w;
+        height: parent.height;
         background: Theme.panel;
         Rectangle {
             x: L.rtl ? 0px : parent.width - 1px;
             width: 1px; height: parent.height; background: Theme.border;
         }
-        Flickable {
-            content-height: filters-layout.preferred-height;
-            filters-layout := VerticalLayout {
-                padding: 16px;
-                spacing: 8px;
-                alignment: start;
-                SectionTitle { text: L.categories; }
-                CheckRow { text: L.general; checked <=> root.general; }
-                CheckRow { text: L.anime; checked <=> root.anime; }
-                CheckRow { text: L.people; checked <=> root.people; }
-                SectionTitle { text: L.purity; }
-                CheckRow { text: "SFW"; checked <=> root.sfw; }
-                CheckRow { text: "Sketchy"; checked <=> root.sketchy; }
-                CheckRow { text: L.nsfw-note; checked <=> root.nsfw; }
-                SectionTitle { text: L.sorting; }
-                for opt[i] in root.sorting-options: RadioRow {
-                    text: opt;
-                    selected: root.sorting-index == i;
-                    clicked => { root.sorting-index = i; }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 6px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                height: 52px;
+                Image { source: @image-url("../assets/icon.png"); width: 46px; height: 46px; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: "Wallina";
+                        color: Theme.text;
+                        font-size: 22px;
+                        font-weight: 700;
+                        horizontal-alignment: L.rtl ? right : left;
+                    }
+                    Text {
+                        text: L.tagline;
+                        color: Theme.muted;
+                        font-size: 10px;
+                        horizontal-alignment: L.rtl ? right : left;
+                        overflow: elide;
+                    }
                 }
+            }
+            Rectangle { height: 14px; }
+            NavItem { icon: "◈"; text: L.discover; active: root.view == 0; clicked => { root.nav(0); } }
+            NavItem { icon: "↗"; text: L.trending; clicked => { root.trending(); } }
+            NavItem { icon: "♥"; text: L.favorites; active: root.view == 1; clicked => { root.nav(1); } }
+            NavItem { icon: "↓"; text: L.downloads; active: root.view == 2; clicked => { root.nav(2); } }
+            Rectangle { height: 10px; }
+            SectionTitle { text: L.library; }
+            NavItem { icon: "≡"; text: L.filters; active: root.filters-open; clicked => { root.filters-open = !root.filters-open; } }
+            NavItem { icon: "⚙"; text: L.settings; active: root.view == 3; clicked => { root.nav(3); } }
+            NavItem { icon: "◐"; text: L.about; active: root.view == 4; clicked => { root.nav(4); } }
+            Rectangle { vertical-stretch: 1; }
+            Rectangle {
+                height: 64px;
+                border-radius: 14px;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.border;
                 HorizontalLayout {
-                    spacing: 8px;
-                    Btn { text: L.desc; active: root.order-desc; horizontal-stretch: 1; clicked => { root.order-desc = true; } }
-                    Btn { text: L.asc; active: !root.order-desc; horizontal-stretch: 1; clicked => { root.order-desc = false; } }
+                    padding: 12px;
+                    spacing: 10px;
+                    Image { source: @image-url("../assets/icon.png"); width: 38px; height: 38px; }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: L.rtl ? "علیرضا (jnjal)" : "Alireza (jnjal)";
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 700;
+                            horizontal-alignment: L.rtl ? right : left;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: L.creator + " • 0.1.0";
+                            color: Theme.muted;
+                            font-size: 11px;
+                            horizontal-alignment: L.rtl ? right : left;
+                            overflow: elide;
+                        }
+                    }
                 }
-                if root.sorting-index == 5: VerticalLayout {
-                    spacing: 6px;
-                    FieldLabel { text: L.top-range; }
-                    Select { options: root.top-options; current-index <=> root.top-index; }
-                }
-                if root.sorting-index == 2: VerticalLayout {
-                    spacing: 6px;
-                    FieldLabel { text: L.seed; }
-                    TextField { text <=> root.seed; placeholder: L.seed-hint; }
-                    Btn { text: L.new-seed; clicked => { root.seed = ""; } }
-                }
-                SectionTitle { text: L.resolution-ratio; }
-                FieldLabel { text: L.min-resolution; }
-                Select { options: root.atleast-options; current-index <=> root.atleast-index; }
-                FieldLabel { text: L.exact-resolution; }
-                TextField { text <=> root.resolutions; placeholder: "1920x1080,2560x1440"; }
-                FieldLabel { text: L.ratio; }
-                Select { options: root.ratio-options; current-index <=> root.ratio-index; selected(i) => { root.ratio-selected(i); } }
-                FieldLabel { text: L.more-ratios; }
-                TextField { text <=> root.ratios; placeholder: "16x9,21x9"; }
-                SectionTitle { text: L.color; }
-                Select { options: root.color-options; current-index <=> root.color-index; selected(i) => { root.color-selected(i); } }
-                FieldLabel { text: L.custom-color; }
-                TextField { text <=> root.color-hex; placeholder: "ff6600"; }
-                SectionTitle { text: L.tags; }
-                FieldLabel { text: L.exclude-tags; }
-                TextField { text <=> root.exclude-tags; placeholder: "dog, bird"; }
-                FieldLabel { text: L.search-syntax; }
-                Btn { text: L.apply-filters; primary: true; clicked => { root.apply-filters(); } }
-                Btn { text: L.clear-filters; clicked => { root.clear-filters(); } }
+            }
+            Btn {
+                text: L.rtl ? "English" : "فارسی";
+                clicked => { root.set-language(L.rtl ? "en" : "fa"); }
             }
         }
     }
 
-    // Content
+    // ---- Main area ----
     Rectangle {
-        x: root.content-x;
-        y: 60px;
-        width: root.content-w;
-        height: parent.height - 60px - 44px;
+        x: root.main-x;
+        y: 0px;
+        width: root.main-w;
+        height: parent.height;
         background: Theme.bg;
 
-        if root.view <= 2: Rectangle {
-            if root.cards-count == 0: Text {
-                text: root.loading ? L.loading : L.empty;
-                color: Theme.muted;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+        // Header with centered search
+        Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: 68px;
+            background: Theme.bg;
+            HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 10px;
+                Rectangle { horizontal-stretch: 1; }
+                TextField {
+                    text <=> root.query;
+                    placeholder: "⌕  " + L.search-hint;
+                    width: min(560px, root.main-w - 340px);
+                    accepted => { root.search(); }
+                }
+                Btn { text: L.search; primary: true; width: 96px; height: 40px; clicked => { root.search(); } }
+                Btn {
+                    text: "≡ " + L.filters;
+                    active: root.filters-open;
+                    width: 116px;
+                    height: 40px;
+                    clicked => { root.filters-open = !root.filters-open; }
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
-            Flickable {
-                content-height: ceil(root.cards-count / root.cols) * 252px + 24px;
-                for card[i] in root.cards: Rectangle {
-                    x: 12px + mod(i, root.cols) * 292px;
-                    y: 12px + floor(i / root.cols) * 252px;
-                    width: 280px;
-                    height: 240px;
-                    border-radius: 12px;
+        }
+
+        // Browse / favorites / downloads
+        if root.view <= 2: Flickable {
+            x: 0px; y: 68px;
+            width: parent.width;
+            height: parent.height - 68px - 46px;
+            content-height: browse-layout.preferred-height;
+            browse-layout := VerticalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-bottom: 24px;
+                spacing: 16px;
+                alignment: start;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: root.view == 0 ? L.discover : (root.view == 1 ? L.favorites : L.downloads);
+                        color: Theme.text;
+                        font-size: 30px;
+                        font-weight: 700;
+                        horizontal-alignment: L.rtl ? right : left;
+                    }
+                    Text {
+                        text: root.view == 0 ? L.discover-sub : root.status;
+                        color: Theme.muted;
+                        font-size: 13px;
+                        horizontal-alignment: L.rtl ? right : left;
+                        overflow: elide;
+                    }
+                }
+
+                if root.view == 0: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Chip { text: L.rtl ? "همه" : "All"; width: 72px; active: root.general && root.anime && root.people; clicked => { root.chip(0); } }
+                    Chip { text: L.general; width: 128px; active: root.general && !root.anime && !root.people; clicked => { root.chip(1); } }
+                    Chip { text: L.anime; width: 118px; active: root.anime && !root.general && !root.people; clicked => { root.chip(2); } }
+                    Chip { text: L.people; width: 118px; active: root.people && !root.general && !root.anime; clicked => { root.chip(3); } }
+                    Chip { text: "SFW"; width: 76px; active: root.sfw; clicked => { root.chip(4); } }
+                    Chip { text: "Sketchy"; width: 96px; active: root.sketchy; clicked => { root.chip(5); } }
+                }
+
+                // Featured banner
+                if root.view == 0 && root.cards-count > 0: Rectangle {
+                    height: 218px;
+                    border-radius: 20px;
                     background: Theme.card;
-                    border-width: 1px;
-                    border-color: Theme.border;
                     clip: true;
+                    if root.featured-has-image: Image {
+                        source: root.featured-image;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: cover;
+                    }
+                    Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        background: @linear-gradient(L.rtl ? 270deg : 90deg, #05050acc 0%, #05050a66 45%, #05050a00 75%);
+                    }
                     VerticalLayout {
-                        padding: 8px;
+                        x: L.rtl ? parent.width - 440px : 0px;
+                        width: 440px;
+                        padding: 26px;
                         spacing: 6px;
-                        Rectangle {
-                            height: 168px;
-                            border-radius: 8px;
-                            background: Theme.input;
-                            clip: true;
-                            if card.has-image: Image {
-                                source: card.image;
-                                width: parent.width;
-                                height: parent.height;
-                                image-fit: cover;
-                            }
-                            if !card.has-image: Text {
-                                text: L.loading;
-                                color: Theme.muted;
-                                font-size: 12px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            TouchArea { clicked => { root.card-clicked(i); } }
+                        alignment: end;
+                        Text {
+                            text: L.featured;
+                            color: Theme.accent;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: L.rtl ? right : left;
                         }
                         Text {
-                            text: card.meta;
-                            color: Theme.muted;
-                            font-size: 12px;
+                            text: root.featured-title;
+                            color: #ffffff;
+                            font-size: 30px;
+                            font-weight: 700;
+                            horizontal-alignment: L.rtl ? right : left;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: L.featured-sub + " • " + root.featured-meta;
+                            color: #d8d8e4;
+                            font-size: 13px;
                             horizontal-alignment: L.rtl ? right : left;
                             overflow: elide;
                         }
                         HorizontalLayout {
-                            spacing: 6px;
-                            Btn { text: L.set-wallpaper; primary: true; horizontal-stretch: 1; clicked => { root.card-set(i); } }
-                            Btn { text: L.download; width: 76px; clicked => { root.card-download(i); } }
-                            Btn { text: card.fav ? "♥" : "♡"; width: 42px; clicked => { root.card-fav(i); } }
+                            alignment: start;
+                            Btn {
+                                text: L.explore + (L.rtl ? " ←" : " →");
+                                primary: true;
+                                width: 150px;
+                                height: 40px;
+                                clicked => { root.card-clicked(0); }
+                            }
+                        }
+                    }
+                }
+
+                if root.cards-count == 0: Text {
+                    text: root.loading ? L.loading : L.empty;
+                    color: Theme.muted;
+                    font-size: 15px;
+                    horizontal-alignment: center;
+                    height: 120px;
+                    vertical-alignment: center;
+                }
+
+                // Card grid
+                Rectangle {
+                    height: root.rows * root.card-h + max(0, root.rows - 1) * 18px;
+                    for card[i] in root.cards: Rectangle {
+                        x: L.rtl
+                            ? parent.width - root.card-w - mod(i, root.cols) * (root.card-w + 18px)
+                            : mod(i, root.cols) * (root.card-w + 18px);
+                        y: floor(i / root.cols) * (root.card-h + 18px);
+                        width: root.card-w;
+                        height: root.card-h;
+                        VerticalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                height: root.card-img-h;
+                                border-radius: 16px;
+                                background: Theme.card;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                clip: true;
+                                if card.has-image: Image {
+                                    source: card.image;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    image-fit: cover;
+                                }
+                                if !card.has-image: Text {
+                                    text: L.loading;
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea { clicked => { root.card-clicked(i); } }
+                                CircleBtn {
+                                    x: L.rtl ? 10px : parent.width - 44px;
+                                    y: 10px;
+                                    text: card.fav ? "♥" : "♡";
+                                    active: card.fav;
+                                    clicked => { root.card-fav(i); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 1px;
+                                    alignment: center;
+                                    Text {
+                                        text: card.title;
+                                        color: Theme.text;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        horizontal-alignment: L.rtl ? right : left;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: card.meta;
+                                        color: Theme.muted;
+                                        font-size: 12px;
+                                        horizontal-alignment: L.rtl ? right : left;
+                                        overflow: elide;
+                                    }
+                                }
+                                Btn {
+                                    text: L.set-short;
+                                    primary: true;
+                                    width: 74px;
+                                    height: 34px;
+                                    clicked => { root.card-set(i); }
+                                }
+                                Btn {
+                                    text: "↓";
+                                    width: 40px;
+                                    height: 34px;
+                                    clicked => { root.card-download(i); }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Settings
         if root.view == 3: Flickable {
+            x: 0px; y: 68px;
+            width: parent.width;
+            height: parent.height - 68px;
             content-height: settings-layout.preferred-height;
             settings-layout := VerticalLayout {
-                padding: 28px;
+                padding: 32px;
                 spacing: 12px;
                 alignment: start;
-                Text { text: L.settings; color: Theme.text; font-size: 22px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
+                Text { text: L.settings; color: Theme.text; font-size: 28px; font-weight: 700; horizontal-alignment: L.rtl ? right : left; }
                 SectionTitle { text: L.language; }
                 HorizontalLayout {
                     spacing: 8px;
@@ -633,7 +883,11 @@ export component AppWindow inherits Window {
             }
         }
 
+        // About
         if root.view == 4: VerticalLayout {
+            x: 0px; y: 68px;
+            width: parent.width;
+            height: parent.height - 68px;
             padding: 36px;
             spacing: 12px;
             alignment: start;
@@ -641,7 +895,8 @@ export component AppWindow inherits Window {
                 alignment: center;
                 Image { source: @image-url("../assets/icon.png"); width: 128px; height: 128px; }
             }
-            Text { text: "Wallina"; color: Theme.text; font-size: 30px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: "Wallina"; color: Theme.text; font-size: 32px; font-weight: 700; horizontal-alignment: center; }
+            Text { text: L.tagline; color: Theme.muted; font-size: 13px; horizontal-alignment: center; }
             Text { text: L.version + " 0.1.0"; color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
             Text { text: L.about-text; color: Theme.text; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
             Text {
@@ -664,36 +919,132 @@ export component AppWindow inherits Window {
             }
             Text { text: root.update-status; color: Theme.muted; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
         }
+
+        // Footer (pagination) for browse views
+        if root.view <= 2: Rectangle {
+            x: 0px;
+            y: parent.height - 46px;
+            width: parent.width;
+            height: 46px;
+            background: Theme.panel;
+            Rectangle { width: parent.width; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: 7px;
+                padding-bottom: 7px;
+                spacing: 10px;
+                Text {
+                    text: root.status;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Btn { text: L.prev; width: 84px; height: 32px; clicked => { root.prev-page(); } }
+                Text {
+                    text: root.page-label;
+                    color: Theme.text;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                Btn { text: L.next; width: 84px; height: 32px; clicked => { root.next-page(); } }
+            }
+        }
     }
 
-    // Footer
-    Rectangle {
-        x: 0px;
-        y: parent.height - 44px;
-        width: parent.width;
-        height: 44px;
+    // ---- Filter panel (overlay opposite the nav) ----
+    if root.filters-open: Rectangle {
+        x: L.rtl ? 0px : parent.width - 308px;
+        y: 0px;
+        width: 308px;
+        height: parent.height;
         background: Theme.panel;
-        Rectangle { width: parent.width; height: 1px; background: Theme.border; }
-        HorizontalLayout {
-            padding: 8px;
-            spacing: 10px;
-            Text {
-                text: root.status;
-                color: Theme.muted;
-                font-size: 12px;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 28px;
+        drop-shadow-color: #00000066;
+        drop-shadow-offset-x: L.rtl ? 6px : -6px;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: L.filters;
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    horizontal-alignment: L.rtl ? right : left;
+                }
+                Btn { text: "✕"; width: 38px; clicked => { root.filters-open = false; } }
             }
-            Btn { text: L.prev; width: 84px; clicked => { root.prev-page(); } }
-            Text {
-                text: root.page-label;
-                color: Theme.text;
-                font-size: 13px;
-                vertical-alignment: center;
-                horizontal-alignment: center;
+            Flickable {
+                vertical-stretch: 1;
+                content-height: filters-layout.preferred-height;
+                filters-layout := VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    SectionTitle { text: L.categories; }
+                    CheckRow { text: L.general; checked <=> root.general; }
+                    CheckRow { text: L.anime; checked <=> root.anime; }
+                    CheckRow { text: L.people; checked <=> root.people; }
+                    SectionTitle { text: L.purity; }
+                    CheckRow { text: "SFW"; checked <=> root.sfw; }
+                    CheckRow { text: "Sketchy"; checked <=> root.sketchy; }
+                    CheckRow { text: L.nsfw-note; checked <=> root.nsfw; }
+                    SectionTitle { text: L.sorting; }
+                    for opt[i] in root.sorting-options: RadioRow {
+                        text: opt;
+                        selected: root.sorting-index == i;
+                        clicked => { root.sorting-index = i; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { text: L.desc; active: root.order-desc; horizontal-stretch: 1; clicked => { root.order-desc = true; } }
+                        Btn { text: L.asc; active: !root.order-desc; horizontal-stretch: 1; clicked => { root.order-desc = false; } }
+                    }
+                    if root.sorting-index == 5: VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel { text: L.top-range; }
+                        Select { options: root.top-options; current-index <=> root.top-index; }
+                    }
+                    if root.sorting-index == 2: VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel { text: L.seed; }
+                        TextField { text <=> root.seed; placeholder: L.seed-hint; }
+                        Btn { text: L.new-seed; clicked => { root.seed = ""; } }
+                    }
+                    SectionTitle { text: L.resolution-ratio; }
+                    FieldLabel { text: L.min-resolution; }
+                    Select { options: root.atleast-options; current-index <=> root.atleast-index; }
+                    FieldLabel { text: L.exact-resolution; }
+                    TextField { text <=> root.resolutions; placeholder: "1920x1080,2560x1440"; }
+                    FieldLabel { text: L.ratio; }
+                    Select { options: root.ratio-options; current-index <=> root.ratio-index; selected(i) => { root.ratio-selected(i); } }
+                    FieldLabel { text: L.more-ratios; }
+                    TextField { text <=> root.ratios; placeholder: "16x9,21x9"; }
+                    SectionTitle { text: L.color; }
+                    Select { options: root.color-options; current-index <=> root.color-index; selected(i) => { root.color-selected(i); } }
+                    FieldLabel { text: L.custom-color; }
+                    TextField { text <=> root.color-hex; placeholder: "ff6600"; }
+                    SectionTitle { text: L.tags; }
+                    FieldLabel { text: L.exclude-tags; }
+                    TextField { text <=> root.exclude-tags; placeholder: "dog, bird"; }
+                    FieldLabel { text: L.search-syntax; }
+                }
             }
-            Btn { text: L.next; width: 84px; clicked => { root.next-page(); } }
+            Btn {
+                text: L.apply-filters;
+                primary: true;
+                height: 42px;
+                clicked => { root.filters-open = false; root.apply-filters(); }
+            }
+            Btn { text: L.clear-filters; clicked => { root.clear-filters(); } }
         }
     }
 
@@ -704,11 +1055,11 @@ export component AppWindow inherits Window {
         background: #000000aa;
         TouchArea { clicked => { root.preview-close(); } }
         Rectangle {
-            x: (parent.width - 760px) / 2;
-            y: (parent.height - 600px) / 2;
-            width: 760px;
-            height: 600px;
-            border-radius: 16px;
+            x: (parent.width - 780px) / 2;
+            y: (parent.height - 620px) / 2;
+            width: 780px;
+            height: 620px;
+            border-radius: 20px;
             background: Theme.panel;
             border-width: 1px;
             border-color: Theme.border;
@@ -718,8 +1069,8 @@ export component AppWindow inherits Window {
                 padding: 18px;
                 spacing: 12px;
                 Rectangle {
-                    height: 430px;
-                    border-radius: 12px;
+                    height: 440px;
+                    border-radius: 14px;
                     background: Theme.input;
                     clip: true;
                     if root.preview-has-image: Image {
