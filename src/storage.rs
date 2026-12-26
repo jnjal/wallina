@@ -37,6 +37,9 @@ pub struct Store {
     pub filters: Filters,
     pub favorites: Vec<Wallpaper>,
     pub history: Vec<Wallpaper>,
+    /// Successfully downloaded wallpapers, newest first.
+    #[serde(default)]
+    pub downloaded: Vec<Wallpaper>,
     /// Rotate wallpaper from a chosen source every N hours.
     #[serde(default)]
     pub auto_rotate: bool,
@@ -255,6 +258,12 @@ impl Store {
         self.history.insert(0, w.clone());
         self.history.truncate(200);
     }
+    /// Remember metadata for a successfully downloaded wallpaper (newest first).
+    pub fn push_downloaded(&mut self, w: &Wallpaper) {
+        self.downloaded.retain(|x| x.id != w.id);
+        self.downloaded.insert(0, w.clone());
+        self.downloaded.truncate(200);
+    }
 }
 
 fn write_atomic(data: &str) {
@@ -285,5 +294,11 @@ mod tests {
         s.push_history(&w);
         s.push_history(&w);
         assert_eq!(s.history.len(), 1);
+        let w2 = Wallpaper { id: "b".into(), ..Default::default() };
+        s.push_downloaded(&w);
+        s.push_downloaded(&w2);
+        s.push_downloaded(&w);
+        assert_eq!(s.downloaded.len(), 2);
+        assert_eq!(s.downloaded[0].id, "a");
     }
 }

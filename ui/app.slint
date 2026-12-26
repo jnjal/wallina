@@ -158,6 +158,11 @@ export global L {
     in-out property <string> dl-failed;
     in-out property <string> dl-canceled;
     in-out property <string> no-downloads;
+    in-out property <string> downloaded-section;
+    in-out property <string> downloaded-sub;
+    in-out property <string> downloaded-unknown;
+    in-out property <string> active-downloads;
+    in-out property <string> no-downloaded;
     in-out property <string> saved-searches;
     in-out property <string> save-search;
     in-out property <string> search-name;
@@ -268,6 +273,14 @@ export struct DownloadData {
     finished: bool,
     failed: bool,
     path: string,
+}
+
+export struct DownloadedData {
+    id: string,
+    title: string,
+    meta: string,
+    image: image,
+    has-image: bool,
 }
 
 export struct CardData {
@@ -910,6 +923,8 @@ export component AppWindow inherits Window {
     in property <string> active-title;
     in property <string> active-meta;
     in property <[DownloadData]> downloads-list;
+    in property <[DownloadedData]> downloaded-list;
+    in property <int> downloaded-count: 0;
     in property <[string]> local-collection-names;
     in property <[string]> local-files;
     in property <string> preview-tags;
@@ -1021,6 +1036,8 @@ export component AppWindow inherits Window {
     callback download-resume(string);
     callback download-cancel(string);
     callback download-open-folder(string);
+    callback downloaded-set(string);
+    callback downloaded-open-folder();
     callback save-search();
     callback apply-saved-search(int);
     callback delete-saved-search(int);
@@ -1999,8 +2016,155 @@ export component AppWindow inherits Window {
                 padding-bottom: 24px;
                 spacing: 10px;
                 alignment: start;
+                // Downloaded wallpapers section
+                HorizontalLayout {
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        alignment: start;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            Text {
+                                text: L.downloaded-section;
+                                color: Theme.text;
+                                font-size: 17px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                horizontal-alignment: L.rtl ? right : left;
+                            }
+                            Rectangle {
+                                width: 36px;
+                                height: 22px;
+                                border-radius: 11px;
+                                background: Theme.subtle;
+                                border-width: 1px;
+                                border-color: Theme.line;
+                                Text {
+                                    text: "" + root.downloaded-count;
+                                    color: Theme.accent;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Text {
+                            text: L.downloaded-sub;
+                            color: Theme.muted;
+                            font-size: Theme.font-size * 1px - 2px;
+                            horizontal-alignment: L.rtl ? right : left;
+                            overflow: elide;
+                        }
+                    }
+                    Btn {
+                        text: L.open-folder;
+                        width: 126px;
+                        height: 34px;
+                        clicked => { root.downloaded-open-folder(); }
+                    }
+                }
+                if root.downloaded-list.length == 0: Rectangle {
+                    height: 104px;
+                    border-radius: 14px;
+                    background: Theme.card;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    Text {
+                        text: L.no-downloaded;
+                        color: Theme.muted;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                for d[i] in root.downloaded-list: Rectangle {
+                    height: 104px;
+                    border-radius: 13px;
+                    background: Theme.card;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    clip: true;
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 12px;
+                        alignment: start;
+                        Rectangle {
+                            width: 156px;
+                            height: 84px;
+                            border-radius: 10px;
+                            background: Theme.sidebar;
+                            clip: true;
+                            if d.has-image: Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: d.image;
+                                image-fit: cover;
+                            }
+                            if !d.has-image: Text {
+                                text: "◈";
+                                color: Theme.muted;
+                                opacity: 0.5;
+                                font-size: 28px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 5px;
+                            Text {
+                                text: d.title;
+                                color: Theme.text;
+                                font-size: Theme.font-size * 1px + 2px;
+                                font-weight: 700;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: d.meta;
+                                color: Theme.muted;
+                                font-size: Theme.font-size * 1px - 1px;
+                                horizontal-alignment: L.rtl ? right : left;
+                                overflow: elide;
+                            }
+                        }
+                        Btn {
+                            text: L.set-short;
+                            primary: true;
+                            width: 96px;
+                            height: 36px;
+                            clicked => { root.downloaded-set(d.id); }
+                        }
+                    }
+                }
+
+                // Active download queue
+                HorizontalLayout {
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: L.active-downloads;
+                        color: Theme.text;
+                        font-size: 17px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        horizontal-alignment: L.rtl ? right : left;
+                    }
+                    Text {
+                        text: "" + root.downloads-list.length;
+                        color: Theme.muted;
+                        font-size: Theme.font-size * 1px - 1px;
+                        vertical-alignment: center;
+                    }
+                }
                 if root.downloads-list.length == 0: Rectangle {
-                    height: 150px;
+                    height: 84px;
                     border-radius: 14px;
                     background: Theme.card;
                     border-width: 1px;
@@ -2008,7 +2172,7 @@ export component AppWindow inherits Window {
                     Text {
                         text: L.no-downloads;
                         color: Theme.muted;
-                        font-size: 15px;
+                        font-size: 14px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }

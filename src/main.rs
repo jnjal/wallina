@@ -47,11 +47,20 @@ enum Msg {
     RemoteWallpapers(String, Result<SearchResponse, String>),
 }
 
+#[derive(Clone)]
+struct DownloadedItem {
+    key: String,
+    path: PathBuf,
+    title: String,
+    meta: String,
+}
+
 struct DownloadItem {
     key: String,
     title: String,
     active_title: String,
     active_meta: String,
+    wallpaper: Wallpaper,
     url: String,
     dest: PathBuf,
     set_after: bool,
@@ -106,6 +115,8 @@ struct State {
     toast: Option<(String, Instant)>,
     downloads: Vec<DownloadItem>,
     dl_seq: u64,
+    downloaded: Vec<DownloadedItem>,
+    downloaded_dirty: bool,
     local_files: Vec<String>,
     remote_collections: Vec<RemoteCollection>,
     account_status: String,
@@ -182,6 +193,8 @@ impl State {
             toast: None,
             downloads: Vec::new(),
             dl_seq: 0,
+            downloaded: Vec::new(),
+            downloaded_dirty: true,
             local_files: Vec::new(),
             remote_collections: Vec::new(),
             account_status: String::new(),
@@ -203,6 +216,79 @@ impl State {
         let text = msg.into();
         log::info(&text);
         self.toast = Some((text, Instant::now() + Duration::from_secs(3)));
+    }
+    /// Rebuild the downloaded-wallpapers list from the download folder using
+    /// persisted metadata when available, plus any extra image files found on
+    /// disk (e.g. downloads made before metadata was recorded).
+    fn reload_downloaded(&mut self) {
+        self.downloaded_dirty = false;
+        let dir = self.store.download_dir();
+        let files = wallpaper::scan_images(&dir);
+        let names: HashSet<String> = files
+            .iter()
+            .filter_map(|p| {
+                let path = PathBuf::from(p);
+                path.file_name().map(|n| n.to_string_lossy().to_string())
+            })
+            .collect();
+        let s = self.s();
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out: Vec<DownloadedItem> = Vec::new();
+        for w in &self.store.downloaded {
+            let name = wallpaper::file_name(w);
+            if !names.contains(&name) || !seen.insert(name.clone()) {
+                continue;
+            }
+            let path = dir.join(&name);
+            let meta = format!("{} {} {}", w.resolution, w.category, w.ratio);
+            let meta = meta.trim().to_string();
+            out.push(DownloadedItem {
+                key: format!("downloaded:{name}"),
+                path,
+                title: name,
+                meta: if meta.is_empty() {
+                    s.downloaded_unknown.to_string()
+                } else {
+                    meta
+                },
+            });
+        }
+        let mut extras: Vec<(std::time::SystemTime, String, PathBuf)> = files
+            .iter()
+            .filter_map(|p| {
+                let path = PathBuf::from(p);
+                let name = path.file_name()?.to_string_lossy().to_string();
+                if seen.contains(&name) {
+                    return None;
+                }
+                let modified = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .unwrap_or(std::time::UNIX_EPOCH);
+                Some((modified, name, path))
+            })
+            .collect();
+        extras.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_modified, name, path) in extras {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            out.push(DownloadedItem {
+                key: format!("downloaded:{name}"),
+                path,
+                title: name,
+                meta: format!(
+                    "{} • {:.1} MB",
+                    s.downloaded_unknown,
+                    size as f64 / 1_048_576.0
+                ),
+            });
+        }
+        out.truncate(150);
+        let keep: HashSet<&str> = out.iter().map(|d| d.key.as_str()).collect();
+        self.thumbs
+            .retain(|k, _| !k.starts_with("downloaded:") || keep.contains(k.as_str()));
+        self.downloaded = out;
     }
     fn items_ref(&self, view: i32) -> &[Wallpaper] {
         match view {
@@ -268,6 +354,7 @@ impl State {
             title: format!("{} • {}", w.resolution, w.id),
             active_title: wallpaper::file_name(w),
             active_meta: format!("{} {} {}", w.resolution, w.category, w.ratio),
+            wallpaper: w.clone(),
             url: w.path.clone(),
             dest,
             set_after,
@@ -649,6 +736,7 @@ impl State {
                     let s = self.s();
                     let mut notify_msg = String::new();
                     let mut activated: Option<(String, String)> = None;
+                    let mut done_wallpaper: Option<Wallpaper> = None;
                     if let Some(d) = self.downloads.iter_mut().find(|d| d.key == key) {
                         d.state = state;
                         if state == DL_PAUSED {
@@ -673,11 +761,17 @@ impl State {
                             if state == DL_DONE {
                                 d.written = d.total.max(d.written).max(1);
                                 d.total = d.written;
+                                done_wallpaper = Some(d.wallpaper.clone());
                                 if d.set_after {
                                     activated = Some((d.active_title.clone(), d.active_meta.clone()));
                                 }
                             }
                         }
+                    }
+                    if let Some(w) = done_wallpaper {
+                        self.store.push_downloaded(&w);
+                        self.store.save_async();
+                        self.downloaded_dirty = true;
                     }
                     if let Some((title, meta)) = activated {
                         self.store.active_title = title;
@@ -1055,6 +1149,11 @@ fn apply_language(ui: &AppWindow, language: &str) {
     l.set_selection(s.selection.into());
     l.set_displays(s.displays.into());
     l.set_displays_sub(s.displays_sub.into());
+    l.set_downloaded_section(s.downloaded_section.into());
+    l.set_downloaded_sub(s.downloaded_sub.into());
+    l.set_downloaded_unknown(s.downloaded_unknown.into());
+    l.set_active_downloads(s.active_downloads.into());
+    l.set_no_downloaded(s.no_downloaded.into());
 
     ui.set_sorting_options(options(
         SORTINGS.iter().map(|(_, f, e)| if fa { *f } else { *e }.to_string()).collect(),
@@ -1149,8 +1248,12 @@ fn read_filters_from_ui(ui: &AppWindow, st: &mut State) {
     } else {
         hex.trim().trim_start_matches('#').to_string()
     };
+    let new_dir = ui.get_download_dir().to_string();
+    if st.store.download_dir.trim() != new_dir.trim() {
+        st.downloaded_dirty = true;
+    }
     st.store.api_key = ui.get_api_key().to_string();
-    st.store.download_dir = ui.get_download_dir().to_string();
+    st.store.download_dir = new_dir;
     if let Ok(h) = ui.get_rotate_hours().trim().parse::<u32>() {
         st.store.rotate_hours = h.clamp(1, 720);
     }
@@ -1196,6 +1299,12 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         st.last_view = view;
         st.store.last_view = view;
         st.store.save_async();
+        if view == 2 {
+            st.downloaded_dirty = true;
+        }
+    }
+    if st.downloaded_dirty {
+        st.reload_downloaded();
     }
     // Request pending thumbnails in a small batch, then borrow the current
     // list immutably to avoid cloning every wallpaper on each refresh.
@@ -1208,6 +1317,24 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         .collect();
     for (id, url) in pending {
         st.spawn_thumb(id, url);
+    }
+    // Decode local thumbnails for downloaded files off the UI thread.
+    let pending_local: Vec<(String, PathBuf)> = st
+        .downloaded
+        .iter()
+        .filter(|d| !st.thumbs.contains_key(&d.key) && !st.requested.contains(&d.key))
+        .take(8)
+        .map(|d| (d.key.clone(), d.path.clone()))
+        .collect();
+    for (key, path) in pending_local {
+        st.requested.insert(key.clone());
+        let tx = st.tx.clone();
+        std::thread::spawn(move || {
+            let res = std::fs::read(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|b| decode_image(&b, 480));
+            let _ = tx.send(Msg::Thumb(key, res));
+        });
     }
     let fav_ids: HashSet<&str> = st.store.favorites.iter().map(|w| w.id.as_str()).collect();
     let cards: Vec<CardData> = {
@@ -1429,6 +1556,19 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         })
         .collect();
     ui.set_downloads_list(ModelRc::new(VecModel::from(dl_cards)));
+    let downloaded_cards: Vec<DownloadedData> = st
+        .downloaded
+        .iter()
+        .map(|d| DownloadedData {
+            id: d.key.clone().into(),
+            title: d.title.clone().into(),
+            meta: d.meta.clone().into(),
+            image: st.thumbs.get(&d.key).cloned().unwrap_or_default(),
+            has_image: st.thumbs.contains_key(&d.key),
+        })
+        .collect();
+    ui.set_downloaded_count(downloaded_cards.len() as i32);
+    ui.set_downloaded_list(ModelRc::new(VecModel::from(downloaded_cards)));
     ui.set_toast_text(
         st.toast
             .as_ref()
@@ -1886,6 +2026,43 @@ fn main() -> Result<(), slint::PlatformError> {
                 wallpaper::open_folder(parent);
             }
         }
+    });
+
+    // ---- Downloaded wallpapers (files saved in the download folder) ----
+    on!(on_downloaded_set, |key|, |_ui: &AppWindow, st: &mut State, key: slint::SharedString| {
+        let key = key.to_string();
+        if let Some(d) = st.downloaded.iter().find(|d| d.key == key).cloned() {
+            let tx = st.tx.clone();
+            let s = st.s();
+            let fa = st.fa();
+            let style = st.store.wallpaper_style;
+            let monitor = if st.store.target_monitor < 0 {
+                None
+            } else {
+                Some(st.store.target_monitor as usize)
+            };
+            st.status = s.status_setting.to_string();
+            st.store.active_title = d
+                .path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| d.title.clone());
+            st.store.active_meta = d.meta.clone();
+            st.store.save_async();
+            let path = d.path.clone();
+            std::thread::spawn(move || {
+                let msg = match wallpaper::set_wallpaper_monitor(&path, fa, monitor, style) {
+                    Ok(()) => format!("{}: {}", s.status_set, path.display()),
+                    Err(e) => format!("{}: {e}", s.status_error),
+                };
+                let _ = tx.send(Msg::Done(msg));
+            });
+        }
+    });
+    on!(on_downloaded_open_folder, |_ui: &AppWindow, st: &mut State| {
+        let dir = st.store.download_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        wallpaper::open_folder(&dir);
     });
 
     // ---- Saved searches, tags, appearance, offline ----

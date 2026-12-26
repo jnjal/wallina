@@ -234,6 +234,11 @@ pub struct Strings {
     pub selection: &'static str,
     pub displays: &'static str,
     pub displays_sub: &'static str,
+    pub downloaded_section: &'static str,
+    pub downloaded_sub: &'static str,
+    pub downloaded_unknown: &'static str,
+    pub active_downloads: &'static str,
+    pub no_downloaded: &'static str,
 }
 
 pub fn strings(language: &str) -> Strings {
@@ -468,6 +473,11 @@ pub const FA: Strings = Strings {
     selection: "انتخاب",
     displays: "نمایشگرها",
     displays_sub: "نمایشگر مقصد و نحوه قرار گرفتن والپیپر روی دسکتاپ.",
+    downloaded_section: "دانلودشده‌ها",
+    downloaded_sub: "والپیپرهایی که روی این دستگاه ذخیره شده‌اند؛ با یک کلیک روی دسکتاپ ستشان کن.",
+    downloaded_unknown: "دانلودشده",
+    active_downloads: "صف دانلود",
+    no_downloaded: "هنوز والپیپری دانلود نشده. از مرور یا علاقه‌مندی‌ها دانلود کن.",
 };
 
 pub const EN: Strings = Strings {
@@ -698,6 +708,11 @@ pub const EN: Strings = Strings {
     selection: "Selection",
     displays: "Displays",
     displays_sub: "Target monitor and how the wallpaper sits on your desktop.",
+    downloaded_section: "Downloaded wallpapers",
+    downloaded_sub: "Wallpapers saved on this device; set one as your desktop with one click.",
+    downloaded_unknown: "Downloaded",
+    active_downloads: "Download queue",
+    no_downloaded: "No downloaded wallpapers yet. Download one from Browse or Favorites.",
 };
 
 #[cfg(test)]
