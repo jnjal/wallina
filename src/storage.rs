@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
-use crate::{api::Wallpaper, filters::Filters, secret};
+use crate::{api::Wallpaper, filters::Filters, secret, theme};
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
 pub struct SavedSearch {
@@ -111,22 +111,30 @@ pub struct Store {
     #[serde(default)]
     pub rotation_profiles: Vec<RotationProfile>,
 
-    // ---- UI layout / last page ----
-    #[serde(default = "default_true")]
+    // ---- UI layout / last page / active wallpaper ----
+    #[serde(default)]
     pub list_mode: bool,
     #[serde(default)]
     pub last_view: i32,
+    #[serde(default)]
+    pub pref_tab: i32,
+    #[serde(default)]
+    pub wallpaper_style: i32,
+    #[serde(default)]
+    pub active_title: String,
+    #[serde(default)]
+    pub active_meta: String,
 }
 
 fn default_rotate_hours() -> u32 { 6 }
 fn default_monitor() -> i32 { -1 }
 fn default_language() -> String { "fa".into() }
-fn default_theme() -> usize { 5 }
+fn default_theme() -> usize { theme::DEFAULT_THEME }
 fn default_cache_mb() -> u64 { 512 }
 fn default_true() -> bool { true }
 fn default_theme_mode() -> String { "manual".into() }
-fn default_light_theme() -> usize { 1 }
-fn default_dark_theme() -> usize { 6 }
+fn default_light_theme() -> usize { 3 }
+fn default_dark_theme() -> usize { 8 }
 fn default_font_size() -> u32 { 13 }
 fn default_card_size() -> i32 { 1 }
 fn default_rotation_source() -> String { "favorites".into() }
@@ -162,7 +170,9 @@ impl Store {
         s.cache_limit_mb = s.cache_limit_mb.clamp(64, 16_384);
         if s.rotate_to > 24 { s.rotate_to = 24; }
         if s.rotate_from > 24 { s.rotate_from = 0; }
-        if !(0..=4).contains(&s.last_view) { s.last_view = 0; }
+        if !(0..=7).contains(&s.last_view) { s.last_view = 0; }
+        s.pref_tab = s.pref_tab.clamp(0, 4);
+        s.wallpaper_style = s.wallpaper_style.clamp(0, 5);
         // Decrypt the API key at rest (DPAPI on Windows; legacy plaintext kept).
         if let Some(plain) = secret::unprotect(&s.api_key) {
             s.api_key = plain;

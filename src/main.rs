@@ -50,6 +50,8 @@ enum Msg {
 struct DownloadItem {
     key: String,
     title: String,
+    active_title: String,
+    active_meta: String,
     url: String,
     dest: PathBuf,
     set_after: bool,
@@ -112,6 +114,7 @@ struct State {
     view_request: Option<i32>,
     last_hour: u32,
     last_view: i32,
+    started: Instant,
 }
 
 impl State {
@@ -154,7 +157,7 @@ impl State {
         };
         let last_page = if results.is_empty() { 1 } else { store.last_page.max(1) };
         let total = if results.is_empty() { 0 } else { store.last_total };
-        let last_view = store.last_view.clamp(0, 4);
+        let last_view = store.last_view.clamp(0, 7);
         Self {
             store,
             results,
@@ -187,6 +190,7 @@ impl State {
             view_request: None,
             last_hour,
             last_view,
+            started: Instant::now(),
         }
     }
     fn s(&self) -> i18n::Strings {
@@ -262,6 +266,8 @@ impl State {
         self.downloads.push(DownloadItem {
             key,
             title: format!("{} • {}", w.resolution, w.id),
+            active_title: wallpaper::file_name(w),
+            active_meta: format!("{} {} {}", w.resolution, w.category, w.ratio),
             url: w.path.clone(),
             dest,
             set_after,
@@ -305,6 +311,7 @@ impl State {
             let tx = self.tx.clone();
             let s = self.s();
             let fa = self.fa();
+            let style = self.store.wallpaper_style;
             let monitor = if self.store.target_monitor < 0 {
                 None
             } else {
@@ -346,7 +353,7 @@ impl State {
                 }
                 if ok {
                     let msg = if set_after {
-                        match wallpaper::set_wallpaper_monitor(&dest, fa, monitor) {
+                        match wallpaper::set_wallpaper_monitor(&dest, fa, monitor, style) {
                             Ok(()) => format!("{}: {}", s.status_set, dest.display()),
                             Err(e) => format!("{}: {e}", s.status_downloaded_not_set),
                         }
@@ -641,6 +648,7 @@ impl State {
                 Msg::DlState(key, state, msg) => {
                     let s = self.s();
                     let mut notify_msg = String::new();
+                    let mut activated: Option<(String, String)> = None;
                     if let Some(d) = self.downloads.iter_mut().find(|d| d.key == key) {
                         d.state = state;
                         if state == DL_PAUSED {
@@ -665,8 +673,16 @@ impl State {
                             if state == DL_DONE {
                                 d.written = d.total.max(d.written).max(1);
                                 d.total = d.written;
+                                if d.set_after {
+                                    activated = Some((d.active_title.clone(), d.active_meta.clone()));
+                                }
                             }
                         }
+                    }
+                    if let Some((title, meta)) = activated {
+                        self.store.active_title = title;
+                        self.store.active_meta = meta;
+                        self.store.save_async();
                     }
                     if !notify_msg.is_empty() {
                         self.status = notify_msg.clone();
@@ -772,30 +788,51 @@ fn apply_theme(ui: &AppWindow, index: usize, custom_accent: &str) {
             p.accent = ((v >> 16) as u8, (v >> 8) as u8, v as u8);
         }
     }
-    let pill = if p.dark { mix_rgb(p.accent, (255, 255, 255), 0.78) } else { p.accent };
-    let pill_text = if p.dark { (11, 16, 32) } else { p.accent_text };
-    let sidebar = if p.dark { (11, 15, 22) } else { p.panel };
-    let field_bg = if p.dark { (21, 26, 36) } else { p.input };
-    let subtle = color(if p.dark { (255, 255, 255) } else { (0, 0, 0) }).transparentize(0.95);
-    let subtle_hover = color(if p.dark { (255, 255, 255) } else { (0, 0, 0) }).transparentize(0.90);
+    let white = (255u8, 255u8, 255u8);
+    let black = (0u8, 0u8, 0u8);
+    // Glass surfaces: translucent cards over the ambient wallpaper backdrop.
+    let (card, panel, field_bg, bar, sidebar) = if p.dark {
+        (
+            color(white).transparentize(0.92),
+            color((13, 25, 46)).transparentize(0.10),
+            color((5, 13, 26)).transparentize(0.42),
+            color((8, 16, 32)).transparentize(0.34),
+            color((6, 13, 26)).transparentize(0.16),
+        )
+    } else {
+        (
+            color(white).transparentize(0.18),
+            color(white).transparentize(0.06),
+            color((239, 242, 250)).transparentize(0.12),
+            color(white).transparentize(0.25),
+            color(white).transparentize(0.10),
+        )
+    };
+    let subtle = color(if p.dark { white } else { black })
+        .transparentize(if p.dark { 0.94 } else { 0.95 });
+    let subtle_hover = color(if p.dark { white } else { black })
+        .transparentize(if p.dark { 0.89 } else { 0.90 });
+    let line = color(if p.dark { white } else { black })
+        .transparentize(if p.dark { 0.86 } else { 0.90 });
     let t = ui.global::<Theme>();
     t.set_bg(color(p.bg));
-    t.set_panel(color(p.panel));
-    t.set_card(color(p.card));
-    t.set_input(color(p.input));
+    t.set_panel(panel);
+    t.set_card(card);
+    t.set_input(field_bg);
     t.set_text(color(p.text));
     t.set_muted(color(p.muted));
     t.set_border(color(p.border));
     t.set_accent(color(p.accent));
     t.set_accent_text(color(p.accent_text));
     t.set_is_dark(p.dark);
-    t.set_sidebar(color(sidebar));
-    t.set_field_bg(color(field_bg));
-    t.set_pill(color(pill));
-    t.set_pill_text(color(pill_text));
+    t.set_sidebar(sidebar);
+    t.set_field_bg(field_bg);
+    t.set_pill(color(p.accent));
+    t.set_pill_text(color(p.accent_text));
     t.set_subtle(subtle);
     t.set_subtle_hover(subtle_hover);
-    t.set_line(color(p.border).transparentize(0.45));
+    t.set_line(line);
+    t.set_bar(bar);
     ui.set_theme_index(index as i32);
 }
 
@@ -980,6 +1017,44 @@ fn apply_language(ui: &AppWindow, language: &str) {
     l.set_search_saved(s.search_saved.into());
     l.set_offline_fallback(s.offline_fallback.into());
     l.set_help(s.help.into());
+    l.set_apply(s.apply.into());
+    l.set_overview(s.overview.into());
+    l.set_details(s.details.into());
+    l.set_fit(s.fit.into());
+    l.set_fit_hint(s.fit_hint.into());
+    l.set_fit_fill(s.fit_fill.into());
+    l.set_fit_fit(s.fit_fit.into());
+    l.set_fit_stretch(s.fit_stretch.into());
+    l.set_fit_center(s.fit_center.into());
+    l.set_fit_tile(s.fit_tile.into());
+    l.set_fit_span(s.fit_span.into());
+    l.set_pref_search(s.pref_search.into());
+    l.set_preferences(s.preferences.into());
+    l.set_preferences_sub(s.preferences_sub.into());
+    l.set_cat_appearance(s.cat_appearance.into());
+    l.set_cat_rotation(s.cat_rotation.into());
+    l.set_cat_library(s.cat_library.into());
+    l.set_cat_account(s.cat_account.into());
+    l.set_cat_advanced(s.cat_advanced.into());
+    l.set_performance(s.performance.into());
+    l.set_performance_sub(s.performance_sub.into());
+    l.set_stat_active(s.stat_active.into());
+    l.set_stat_done(s.stat_done.into());
+    l.set_stat_favorites(s.stat_favorites.into());
+    l.set_stat_history(s.stat_history.into());
+    l.set_stat_uptime(s.stat_uptime.into());
+    l.set_trend(s.trend.into());
+    l.set_trend_sub(s.trend_sub.into());
+    l.set_collections(s.collections.into());
+    l.set_collections_sub(s.collections_sub.into());
+    l.set_inspector_empty(s.inspector_empty.into());
+    l.set_now_desktop(s.now_desktop.into());
+    l.set_no_active(s.no_active.into());
+    l.set_grid_view(s.grid_view.into());
+    l.set_list_view(s.list_view.into());
+    l.set_selection(s.selection.into());
+    l.set_displays(s.displays.into());
+    l.set_displays_sub(s.displays_sub.into());
 
     ui.set_sorting_options(options(
         SORTINGS.iter().map(|(_, f, e)| if fa { *f } else { *e }.to_string()).collect(),
@@ -1100,6 +1175,10 @@ fn read_settings_from_ui(ui: &AppWindow, st: &mut State) {
 
 fn sync_meta_to_ui(ui: &AppWindow, st: &State) {
     ui.set_list_mode(st.store.list_mode);
+    ui.set_pref_tab(st.store.pref_tab.clamp(0, 4));
+    ui.set_wallpaper_style(st.store.wallpaper_style.clamp(0, 5));
+    ui.set_active_title(st.store.active_title.clone().into());
+    ui.set_active_meta(st.store.active_meta.clone().into());
     ui.set_card_size_index(st.store.card_size.clamp(0, 2));
     ui.set_library_dir(st.store.library_dir.clone().into());
     ui.set_cache_limit(st.store.cache_limit_mb.to_string().into());
@@ -1137,8 +1216,8 @@ fn refresh(ui: &AppWindow, st: &mut State) {
             .iter()
             .map(|w| CardData {
                 id: w.id.clone().into(),
-                title: w.resolution.clone().into(),
-                meta: format!("{} • {} • {}", w.category, w.purity, w.ratio).into(),
+                title: wallpaper::file_name(w).into(),
+                meta: format!("{} {} {}", w.resolution, w.category, w.ratio).into(),
                 image: st.thumbs.get(&w.id).cloned().unwrap_or_default(),
                 has_image: st.thumbs.contains_key(&w.id),
                 fav: fav_ids.contains(w.id.as_str()),
@@ -1192,7 +1271,27 @@ fn refresh(ui: &AppWindow, st: &mut State) {
     ui.set_auto_rotate(st.store.auto_rotate);
     ui.set_theme_sync(st.store.theme_sync);
     ui.set_target_monitor(st.store.target_monitor);
+    ui.set_wallpaper_style(st.store.wallpaper_style.clamp(0, 5));
+    ui.set_pref_tab(st.store.pref_tab.clamp(0, 4));
+    ui.set_active_title(st.store.active_title.clone().into());
+    ui.set_active_meta(st.store.active_meta.clone().into());
     ui.set_monitor_count(st.monitor.2 as i32);
+    ui.set_perf_active(
+        st.downloads
+            .iter()
+            .filter(|d| matches!(d.state, DL_QUEUED | DL_RUNNING | DL_PAUSED))
+            .count() as i32,
+    );
+    ui.set_perf_done(st.downloads.iter().filter(|d| d.state == DL_DONE).count() as i32);
+    ui.set_perf_failed(
+        st.downloads
+            .iter()
+            .filter(|d| matches!(d.state, DL_FAILED | DL_CANCELED))
+            .count() as i32,
+    );
+    ui.set_perf_favorites(st.store.favorites.len() as i32);
+    ui.set_perf_history(st.store.history.len() as i32);
+    ui.set_perf_uptime(st.started.elapsed().as_secs().min(i32::MAX as u64) as i32);
     ui.set_monitor_label(if st.monitor.0 > 0 {
         format!(
             "{}: {}x{} • {} {}",
@@ -1203,8 +1302,8 @@ fn refresh(ui: &AppWindow, st: &mut State) {
         format!("{}: —", s.monitor_detected).into()
     });
     if let Some(w) = featured_w {
-        ui.set_featured_title(w.resolution.clone().into());
-        ui.set_featured_meta(format!("{} • {} • {}", w.category, w.purity, w.ratio).into());
+        ui.set_featured_title(wallpaper::file_name(&w).into());
+        ui.set_featured_meta(format!("{} {} {}", w.resolution, w.category, w.ratio).into());
         ui.set_featured_has_image(st.thumbs.contains_key(&w.id));
         if let Some(img) = st.thumbs.get(&w.id) {
             ui.set_featured_image(img.clone());
@@ -1214,7 +1313,7 @@ fn refresh(ui: &AppWindow, st: &mut State) {
     }
     if let Some(w) = &st.selected {
         ui.set_preview_open(true);
-        ui.set_preview_title(format!("Wallhaven {}", w.id).into());
+        ui.set_preview_title(wallpaper::file_name(w).into());
         ui.set_preview_meta(
             format!(
                 "{} • {} • {} • {}\n{} {} • {} {} • {} {:.1} MB • {} {}\n{} {} • {} {}\n{}: {}\n{}",
@@ -1369,7 +1468,7 @@ fn main() -> Result<(), slint::PlatformError> {
         apply_language(&ui, &st.store.language);
         sync_filters_to_ui(&ui, &st);
         sync_meta_to_ui(&ui, &st);
-        ui.set_view(st.store.last_view.clamp(0, 4));
+        ui.set_view(st.store.last_view.clamp(0, 7));
         apply_tray_language(tray.as_ref(), st.s(), st.store.autostart);
     }
     refresh(&ui, &mut state.borrow_mut());
@@ -1696,6 +1795,14 @@ fn main() -> Result<(), slint::PlatformError> {
         st.store.target_monitor = i;
         st.store.save_async();
     });
+    on!(on_set_wallpaper_style, |i|, |_ui: &AppWindow, st: &mut State, i: i32| {
+        st.store.wallpaper_style = i.clamp(0, 5);
+        st.store.save_async();
+    });
+    on!(on_set_pref_tab, |i|, |_ui: &AppWindow, st: &mut State, i: i32| {
+        st.store.pref_tab = i.clamp(0, 4);
+        st.store.save_async();
+    });
     on!(on_apply_monitor_filter, |ui: &AppWindow, st: &mut State| {
         let (w, h, _) = st.monitor;
         if w > 0 && h > 0 {
@@ -1923,15 +2030,23 @@ fn main() -> Result<(), slint::PlatformError> {
             let tx = st.tx.clone();
             let s = st.s();
             let fa = st.fa();
+            let style = st.store.wallpaper_style;
             let monitor = if st.store.target_monitor < 0 {
                 None
             } else {
                 Some(st.store.target_monitor as usize)
             };
             st.status = s.status_setting.to_string();
+            let path_now = PathBuf::from(&p);
+            st.store.active_title = path_now
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| p.clone());
+            st.store.active_meta = s.local_library.to_string();
+            st.store.save_async();
             std::thread::spawn(move || {
                 let path = PathBuf::from(&p);
-                let msg = match wallpaper::set_wallpaper_monitor(&path, fa, monitor) {
+                let msg = match wallpaper::set_wallpaper_monitor(&path, fa, monitor, style) {
                     Ok(()) => format!("{}: {}", s.status_set, path.display()),
                     Err(e) => format!("{}: {e}", s.status_error),
                 };

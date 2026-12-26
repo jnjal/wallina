@@ -1,5 +1,6 @@
-//! Ten color themes: five light (white) and five dark (black),
-//! each with a different accent color.
+//! Ten color themes: five light (white) and five dark (deep blue glass),
+//! each with a different accent color. The default is Black Amber, a warm
+//! amber accent over a deep navy studio backdrop.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -42,38 +43,43 @@ const fn dark(
     name_en: &'static str,
     name_fa: &'static str,
     accent: (u8, u8, u8),
+    accent_text: (u8, u8, u8),
 ) -> Palette {
     Palette {
         name_en,
         name_fa,
         dark: true,
-        bg: (14, 17, 24),
-        panel: (12, 16, 23),
-        card: (23, 27, 38),
-        input: (24, 29, 41),
-        text: (238, 242, 250),
-        muted: (143, 153, 173),
-        border: (42, 49, 66),
+        bg: (9, 17, 32),
+        panel: (13, 23, 42),
+        card: (22, 36, 62),
+        input: (17, 30, 52),
+        text: (238, 243, 252),
+        muted: (150, 170, 200),
+        border: (48, 68, 104),
         accent,
-        accent_text: (255, 255, 255),
+        accent_text,
     }
 }
 
-/// Order matters: 0..5 light, 5..10 dark. Default theme index is 5.
+/// Order matters: 0..5 light, 5..10 dark. Default theme index is 8
+/// (Black Amber: amber accent with dark text on deep blue glass).
 pub const THEMES: [Palette; 10] = [
     light("White Violet", "سفید بنفش", (124, 77, 255)),
     light("White Blue", "سفید آبی", (37, 117, 240)),
     light("White Green", "سفید سبز", (16, 160, 100)),
     light("White Orange", "سفید نارنجی", (240, 120, 20)),
     light("White Pink", "سفید صورتی", (235, 64, 140)),
-    dark("Black Violet", "مشکی بنفش", (148, 102, 255)),
-    dark("Black Blue", "مشکی آبی", (76, 158, 255)),
-    dark("Black Green", "مشکی سبز", (52, 211, 153)),
-    dark("Black Amber", "مشکی کهربایی", (251, 176, 59)),
-    dark("Black Rose", "مشکی رز", (251, 113, 133)),
+    dark("Black Violet", "مشکی بنفش", (157, 124, 255), (255, 255, 255)),
+    dark("Black Blue", "مشکی آبی", (96, 165, 250), (255, 255, 255)),
+    dark("Black Green", "مشکی سبز", (52, 211, 153), (255, 255, 255)),
+    dark("Black Amber", "مشکی کهربایی", (255, 200, 61), (24, 20, 10)),
+    dark("Black Rose", "مشکی رز", (251, 113, 133), (255, 255, 255)),
 ];
 
-/// Idea 5: pick the palette (same light/dark family as `current`) whose
+/// Default theme index used when the stored value is missing or invalid.
+pub const DEFAULT_THEME: usize = 8;
+
+/// Pick the palette (same light/dark family as `current`) whose
 /// accent is closest to the wallpaper's dominant color, and return that
 /// color too so the accent can match the wallpaper exactly.
 pub fn nearest_for_color(hex: &str, current: usize) -> Option<(usize, (u8, u8, u8))> {
@@ -94,7 +100,7 @@ pub fn nearest_for_color(hex: &str, current: usize) -> Option<(usize, (u8, u8, u
 }
 
 pub fn palette(index: usize) -> Palette {
-    THEMES.get(index).copied().unwrap_or(THEMES[5])
+    THEMES.get(index).copied().unwrap_or(THEMES[DEFAULT_THEME])
 }
 
 #[cfg(test)]
@@ -111,6 +117,9 @@ mod tests {
                 assert_ne!(THEMES[i].accent, THEMES[j].accent);
             }
         }
-        assert_eq!(palette(99), THEMES[5]);
+        assert_eq!(palette(99), THEMES[DEFAULT_THEME]);
+        assert!(THEMES[DEFAULT_THEME].dark);
+        // Default is the warm amber palette with dark text on accent.
+        assert_eq!(THEMES[DEFAULT_THEME].name_en, "Black Amber");
     }
 }

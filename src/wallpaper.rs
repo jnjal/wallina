@@ -105,10 +105,49 @@ pub fn monitor_info() -> (u32, u32, u32) {
     }
 }
 
+/// Apply the desktop wallpaper scaling mode before setting a wallpaper.
+/// 0 fill, 1 fit, 2 stretch, 3 center, 4 tile, 5 span.
+fn apply_wallpaper_style(style: i32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let (wallpaper_style, tile) = match style {
+            1 => ("6", "0"),
+            2 => ("2", "0"),
+            3 => ("0", "0"),
+            4 => ("0", "1"),
+            5 => ("22", "0"),
+            _ => ("10", "0"),
+        };
+        for (name, value) in [("WallpaperStyle", wallpaper_style), ("TileWallpaper", tile)] {
+            let _ = std::process::Command::new("reg")
+                .args([
+                    "add",
+                    r"HKCU\Control Panel\Desktop",
+                    "/v",
+                    name,
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    value,
+                    "/f",
+                ])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = style;
+    }
+}
+
 /// Idea 9: set wallpaper on one monitor (None = all monitors).
 /// Windows uses the IDesktopWallpaper COM interface when a specific
 /// monitor is chosen, and falls back to the global API if COM fails.
-pub fn set_wallpaper_monitor(path: &Path, fa: bool, monitor: Option<usize>) -> Result<(), String> {
+pub fn set_wallpaper_monitor(path: &Path, fa: bool, monitor: Option<usize>, style: i32) -> Result<(), String> {
+    apply_wallpaper_style(style);
     match monitor {
         None => set_wallpaper(path, fa),
         Some(index) => {
