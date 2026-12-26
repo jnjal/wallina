@@ -10,7 +10,7 @@
 ![Slint](https://img.shields.io/badge/UI-Slint-blueviolet)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-0.2.5-brightgreen)
+![Version](https://img.shields.io/badge/version-0.2.6-brightgreen)
 
 Wallina is a single native binary built with **Rust + Slint** — no Electron, no WebView, no Node, no account required. It talks directly to the Wallhaven API, caches images locally, and wraps everything in a **deep-blue glass studio workspace**: an ambient wallpaper backdrop, translucent navy panels, amber accents, a right-side inspector, and dedicated tabs for Preferences, Performance and Displays. Windows is the current target; Linux support is planned for a future release.
 <!-- Add a screenshot here: docs/screenshot.png -->
@@ -59,7 +59,7 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 ### 📥 Download manager
 
 - Dedicated downloads view with live progress bars and status for every item
-- **Downloaded wallpapers** section with local thumbnails for files saved in your download folder (including earlier downloads), plus one-click **Set** and open-folder actions
+- **Downloaded wallpapers** section with local thumbnails for files saved in your download folder (including earlier downloads) shown as cover cards, plus one-click **Set** and open-folder actions
 - Up to **two concurrent downloads**, with the rest queued
 - **Pause, resume, cancel, retry** and **open destination folder**
 - **Automatic resume** of partial files using HTTP Range requests
@@ -102,7 +102,7 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 - **Active hours** — only rotate between chosen hours
 - **Pause on battery** — skip rotation while on battery power
 - System tray menu: open, next wallpaper, check for updates, start with Windows, quit
-- Optional **close to tray** behavior and **start with Windows**
+- Optional **close to tray** behavior and **start with Windows** (launches silently in the background, tray only)
 
 ### ⌨️ Keyboard and command palette
 
@@ -130,9 +130,9 @@ Wallina is a single native binary built with **Rust + Slint** — no Electron, n
 
 ## Install
 
-**Current version: 0.2.5**
+**Current version: 0.2.6**
 
-Download **`Wallina-0.2.5-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
+Download **`Wallina-0.2.6-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
 
 All versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
 
@@ -179,10 +179,10 @@ cargo build --release
 The Windows installer is an NSIS script at `installer/wallina.nsi`:
 
 ```bat
-makensis /DVERSION=0.2.5 installer\wallina.nsi
+makensis /DVERSION=0.2.6 installer\wallina.nsi
 ```
 
-It produces `Wallina-0.2.5-setup.exe` in the repository root.
+It produces `Wallina-0.2.6-setup.exe` in the repository root.
 
 Releases are built and tested on GitHub Actions (`.github/workflows/build-windows.yml`). Manually dispatch the workflow with a `version` input; it updates the Cargo version, runs `cargo test --release` and `cargo build --release`, builds the NSIS installer, and publishes a GitHub Release with a `v<version>` tag.
 

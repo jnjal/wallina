@@ -306,12 +306,24 @@ component Btn inherits Rectangle {
     border-radius: 9px;
     background: root.primary || root.active
         ? Theme.pill
-        : (root.quiet ? transparent : (ta.has-hover ? Theme.subtle-hover : Theme.subtle));
+        : (root.quiet ? (ta.has-hover ? Theme.subtle : transparent) : (ta.has-hover ? Theme.subtle-hover : Theme.subtle));
     border-width: 1px;
-    border-color: root.primary || root.active ? Theme.pill : (root.quiet ? transparent : Theme.line);
+    border-color: root.primary || root.active
+        ? Theme.pill
+        : (root.quiet ? transparent : (ta.has-hover ? Theme.accent.transparentize(0.5) : Theme.line));
+    opacity: ta.pressed ? 0.86 : 1.0;
     animate background { duration: 120ms; }
     animate border-color { duration: 120ms; }
+    animate opacity { duration: 80ms; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    if root.primary || root.active: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height / 2;
+        border-radius: 8px;
+        background: @linear-gradient(180deg, #ffffff42 0%, #ffffff00 100%);
+    }
     Text {
         text: root.text;
         color: root.primary || root.active ? Theme.pill-text : Theme.text;
@@ -352,11 +364,27 @@ component TabItem inherits Rectangle {
     height: 50px;
     background: transparent;
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: 35px;
+        border-radius: 10px;
+        background: root.active
+            ? Theme.accent.transparentize(0.86)
+            : (ta.has-hover ? Theme.subtle : transparent);
+        border-width: 1px;
+        border-color: root.active
+            ? Theme.accent.transparentize(0.7)
+            : (ta.has-hover ? Theme.line : transparent);
+        animate background { duration: 120ms; }
+        animate border-color { duration: 120ms; }
+    }
     Text {
         x: 2px;
         width: parent.width - 4px;
-        y: 9px;
-        height: 24px;
+        y: 7px;
+        height: 28px;
         text: root.text;
         color: root.active ? Theme.accent : (ta.has-hover ? Theme.text : Theme.muted);
         font-size: Theme.font-size * 1px;
@@ -366,11 +394,11 @@ component TabItem inherits Rectangle {
         overflow: elide;
     }
     Rectangle {
-        x: (parent.width - 38px) / 2;
-        y: parent.height - 5px;
-        width: 38px;
-        height: 3px;
-        border-radius: 2px;
+        x: (parent.width - 26px) / 2;
+        y: parent.height - 4px;
+        width: 26px;
+        height: 2px;
+        border-radius: 1px;
         background: Theme.accent;
         opacity: root.active ? 1.0 : (ta.has-hover ? 0.35 : 0.0);
         animate opacity { duration: 120ms; }
@@ -420,16 +448,20 @@ component CheckRow inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
     callback toggled();
-    height: 32px;
-    background: Theme.subtle;
-    border-radius: 8px;
-    TouchArea {
+    height: 34px;
+    background: ta.has-hover ? Theme.subtle-hover : Theme.subtle;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent.transparentize(0.55) : Theme.line;
+    border-radius: 9px;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.checked = !root.checked; root.toggled(); }
     }
     Rectangle {
         x: L.rtl ? parent.width - 28px : 8px;
-        y: 6px;
+        y: 7px;
         width: 20px;
         height: 20px;
         border-radius: 6px;
@@ -463,13 +495,18 @@ component RadioRow inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked();
-    height: 30px;
-    background: root.selected ? Theme.subtle : transparent;
-    border-radius: 8px;
+    height: 32px;
+    background: root.selected
+        ? Theme.accent.transparentize(0.88)
+        : (ta.has-hover ? Theme.subtle-hover : Theme.subtle);
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent.transparentize(0.55) : Theme.line;
+    border-radius: 9px;
+    animate background { duration: 120ms; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
     Rectangle {
         x: L.rtl ? parent.width - 28px : 8px;
-        y: 6px;
+        y: 7px;
         width: 18px;
         height: 18px;
         border-radius: 9px;
@@ -767,6 +804,84 @@ component WallTile inherits Rectangle {
         horizontal-alignment: L.rtl ? right : left;
         vertical-alignment: center;
         overflow: elide;
+    }
+}
+
+// Downloaded wallpaper card: local image cover, glass info strip and Set action.
+component DownloadTile inherits Rectangle {
+    in property <string> title;
+    in property <string> meta;
+    in property <image> thumb;
+    in property <bool> has-image;
+    callback set-wall();
+
+    border-radius: 14px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: ta.has-hover || set-btn.hovered
+        ? Theme.accent.transparentize(0.3)
+        : Theme.line;
+    clip: true;
+    animate border-color { duration: 120ms; }
+    ta := TouchArea { mouse-cursor: pointer; }
+
+    if root.has-image: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.thumb;
+        image-fit: cover;
+    }
+    if !root.has-image: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(145deg, #152a4a 0%, #0c162b 58%, #17233d 100%);
+        Text {
+            text: "◈";
+            color: Theme.muted;
+            opacity: 0.45;
+            font-size: 38px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: @linear-gradient(180deg, #03081200 34%, #0308129c 62%, #030812f0 100%);
+    }
+    Text {
+        x: L.rtl ? 100px : 12px;
+        y: parent.height - 48px;
+        width: parent.width - 112px;
+        height: 20px;
+        text: root.title;
+        color: #f7f9ff;
+        font-size: Theme.font-size * 1px;
+        font-weight: 700;
+        horizontal-alignment: L.rtl ? right : left;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        x: L.rtl ? 100px : 12px;
+        y: parent.height - 26px;
+        width: parent.width - 112px;
+        height: 16px;
+        text: root.meta;
+        color: #d5e0f4;
+        font-size: Theme.font-size * 1px - 2px;
+        horizontal-alignment: L.rtl ? right : left;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    set-btn := Btn {
+        x: L.rtl ? 12px : parent.width - 88px;
+        y: parent.height - 44px;
+        width: 76px;
+        height: 32px;
+        text: L.set-short;
+        primary: true;
+        clicked => { root.set-wall(); }
     }
 }
 
@@ -1092,6 +1207,10 @@ export component AppWindow inherits Window {
     property <length> tile-w: (root.inner-w - (root.cols - 1) * 14px) / root.cols;
     property <length> tile-h: root.tile-w * 0.62 + 58px;
     property <int> rows: max(1, ceil(root.cards-count / root.cols));
+    property <int> dl-cols: max(1, floor(root.inner-w / 240px));
+    property <length> dl-tile-w: (root.inner-w - (root.dl-cols - 1) * 14px) / root.dl-cols;
+    property <length> dl-tile-h: max(164px, root.dl-tile-w * 0.62);
+    property <int> dl-rows: max(1, ceil(root.downloaded-count / root.dl-cols));
     property <string> fit-label: root.wallpaper-style == 0 ? L.fit-fill
         : (root.wallpaper-style == 1 ? L.fit-fit
         : (root.wallpaper-style == 2 ? L.fit-stretch
@@ -1164,6 +1283,25 @@ export component AppWindow inherits Window {
         height: parent.height;
         background: Theme.bg.transparentize(Theme.is-dark ? 0.72 : 0.45);
     }
+    // Soft ambient accent glows for glass depth
+    Rectangle {
+        x: L.rtl ? parent.width - 420px : -180px;
+        y: -220px;
+        width: 620px;
+        height: 620px;
+        border-radius: 310px;
+        background: @linear-gradient(135deg, Theme.accent.transparentize(0.8) 0%, Theme.accent.transparentize(1.0) 60%);
+        opacity: Theme.is-dark ? 0.5 : 0.28;
+    }
+    Rectangle {
+        x: L.rtl ? -240px : parent.width - 460px;
+        y: parent.height - 420px;
+        width: 700px;
+        height: 700px;
+        border-radius: 350px;
+        background: @linear-gradient(315deg, Theme.accent.transparentize(0.84) 0%, Theme.accent.transparentize(1.0) 58%);
+        opacity: Theme.is-dark ? 0.4 : 0.22;
+    }
 
     // ---- Top glass bar with centered status pill and tabs ----
     Rectangle {
@@ -1171,6 +1309,19 @@ export component AppWindow inherits Window {
         width: parent.width;
         height: root.top-h;
         background: Theme.bar;
+        Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: @linear-gradient(180deg, #ffffff14 0%, #ffffff00 100%);
+            opacity: 0.65;
+        }
+        Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width; height: 2px;
+            background: @linear-gradient(90deg, Theme.accent.transparentize(1.0) 0%, Theme.accent.transparentize(0.35) 50%, Theme.accent.transparentize(1.0) 100%);
+            opacity: 0.55;
+        }
         Rectangle {
             x: 0px; y: parent.height - 1px;
             width: parent.width; height: 1px;
@@ -2018,8 +2169,24 @@ export component AppWindow inherits Window {
                 alignment: start;
                 // Downloaded wallpapers section
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 10px;
                     cross-axis-alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.subtle;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "↓";
+                            color: Theme.accent;
+                            font-size: 18px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                     VerticalLayout {
                         horizontal-stretch: 1;
                         spacing: 3px;
@@ -2036,7 +2203,7 @@ export component AppWindow inherits Window {
                                 horizontal-alignment: L.rtl ? right : left;
                             }
                             Rectangle {
-                                width: 36px;
+                                width: 44px;
                                 height: 22px;
                                 border-radius: 11px;
                                 background: Theme.subtle;
@@ -2068,85 +2235,81 @@ export component AppWindow inherits Window {
                     }
                 }
                 if root.downloaded-list.length == 0: Rectangle {
-                    height: 104px;
+                    height: 132px;
                     border-radius: 14px;
                     background: Theme.card;
                     border-width: 1px;
                     border-color: Theme.line;
+                    Rectangle {
+                        x: (parent.width - 46px) / 2;
+                        y: 26px;
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 14px;
+                        background: Theme.subtle;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "↓";
+                            color: Theme.accent;
+                            font-size: 20px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                     Text {
+                        x: 20px;
+                        y: 82px;
+                        width: parent.width - 40px;
+                        height: 24px;
                         text: L.no-downloaded;
                         color: Theme.muted;
                         font-size: 14px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
-                for d[i] in root.downloaded-list: Rectangle {
-                    height: 104px;
-                    border-radius: 13px;
-                    background: Theme.card;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    clip: true;
-                    HorizontalLayout {
-                        padding: 10px;
-                        spacing: 12px;
-                        alignment: start;
-                        Rectangle {
-                            width: 156px;
-                            height: 84px;
-                            border-radius: 10px;
-                            background: Theme.sidebar;
-                            clip: true;
-                            if d.has-image: Image {
-                                width: parent.width;
-                                height: parent.height;
-                                source: d.image;
-                                image-fit: cover;
-                            }
-                            if !d.has-image: Text {
-                                text: "◈";
-                                color: Theme.muted;
-                                opacity: 0.5;
-                                font-size: 28px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                        }
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 5px;
-                            Text {
-                                text: d.title;
-                                color: Theme.text;
-                                font-size: Theme.font-size * 1px + 2px;
-                                font-weight: 700;
-                                horizontal-alignment: L.rtl ? right : left;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: d.meta;
-                                color: Theme.muted;
-                                font-size: Theme.font-size * 1px - 1px;
-                                horizontal-alignment: L.rtl ? right : left;
-                                overflow: elide;
-                            }
-                        }
-                        Btn {
-                            text: L.set-short;
-                            primary: true;
-                            width: 96px;
-                            height: 36px;
-                            clicked => { root.downloaded-set(d.id); }
-                        }
+                if root.downloaded-list.length > 0: Rectangle {
+                    height: root.dl-rows * root.dl-tile-h + max(0, root.dl-rows - 1) * 14px;
+                    width: root.inner-w;
+                    background: transparent;
+                    for d[i] in root.downloaded-list: DownloadTile {
+                        x: L.rtl
+                            ? parent.width - root.dl-tile-w - mod(i, root.dl-cols) * (root.dl-tile-w + 14px)
+                            : mod(i, root.dl-cols) * (root.dl-tile-w + 14px);
+                        y: floor(i / root.dl-cols) * (root.dl-tile-h + 14px);
+                        width: root.dl-tile-w;
+                        height: root.dl-tile-h;
+                        title: d.title;
+                        meta: d.meta;
+                        thumb: d.image;
+                        has-image: d.has-image;
+                        set-wall => { root.downloaded-set(d.id); }
                     }
                 }
 
                 // Active download queue
                 HorizontalLayout {
-                    spacing: 8px;
+                    spacing: 10px;
                     cross-axis-alignment: center;
+                    Rectangle {
+                        width: 34px;
+                        height: 34px;
+                        border-radius: 10px;
+                        background: Theme.subtle;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "⇣";
+                            color: Theme.muted;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                     Text {
                         text: L.active-downloads;
                         color: Theme.text;
@@ -2156,25 +2319,58 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                         horizontal-alignment: L.rtl ? right : left;
                     }
-                    Text {
-                        text: "" + root.downloads-list.length;
-                        color: Theme.muted;
-                        font-size: Theme.font-size * 1px - 1px;
-                        vertical-alignment: center;
+                    Rectangle {
+                        width: 44px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: Theme.subtle;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "" + root.downloads-list.length;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
                     }
                 }
                 if root.downloads-list.length == 0: Rectangle {
-                    height: 84px;
+                    height: 108px;
                     border-radius: 14px;
                     background: Theme.card;
                     border-width: 1px;
                     border-color: Theme.line;
+                    Rectangle {
+                        x: (parent.width - 40px) / 2;
+                        y: 18px;
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: Theme.subtle;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        Text {
+                            text: "↓";
+                            color: Theme.muted;
+                            font-size: 17px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                     Text {
+                        x: 20px;
+                        y: 66px;
+                        width: parent.width - 40px;
+                        height: 24px;
                         text: L.no-downloads;
                         color: Theme.muted;
                         font-size: 14px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
                 for d[i] in root.downloads-list: Rectangle {
@@ -2184,6 +2380,14 @@ export component AppWindow inherits Window {
                     border-width: 1px;
                     border-color: d.finished ? Theme.accent.transparentize(0.42) : Theme.line;
                     clip: true;
+                    Rectangle {
+                        x: L.rtl ? parent.width - 3px : 0px;
+                        y: 14px;
+                        width: 3px;
+                        height: parent.height - 28px;
+                        border-radius: 2px;
+                        background: d.failed ? #fb7185 : (d.finished ? Theme.accent : (d.paused ? Theme.muted : Theme.accent.transparentize(0.35)));
+                    }
                     HorizontalLayout {
                         padding-left: 12px;
                         padding-right: 12px;
@@ -2194,7 +2398,9 @@ export component AppWindow inherits Window {
                         Rectangle {
                             width: 44px; height: 44px;
                             border-radius: 11px;
-                            background: Theme.subtle;
+                            background: d.finished ? Theme.accent.transparentize(0.86) : Theme.subtle;
+                            border-width: 1px;
+                            border-color: d.failed ? #fb718580 : (d.finished ? Theme.accent.transparentize(0.45) : Theme.line);
                             Text {
                                 text: d.failed ? "!" : (d.finished ? "✓" : (d.paused ? "❚❚" : "↓"));
                                 color: d.failed ? #fb7185 : (d.finished ? Theme.accent : Theme.text);
@@ -2227,6 +2433,8 @@ export component AppWindow inherits Window {
                                 height: 6px;
                                 border-radius: 3px;
                                 background: Theme.field-bg;
+                                border-width: 1px;
+                                border-color: Theme.line;
                                 clip: true;
                                 Rectangle {
                                     x: L.rtl ? parent.width - parent.width * d.progress : 0px;

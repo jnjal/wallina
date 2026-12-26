@@ -1599,6 +1599,11 @@ fn open_url(url: &str) {
 fn main() -> Result<(), slint::PlatformError> {
     log::install_panic_hook();
     log::info("Wallina started");
+    // Launch-at-login passes --tray: start silently in the background
+    // (system tray only) instead of popping the window onto the desktop.
+    let start_hidden = std::env::args().skip(1).any(|a| {
+        matches!(a.as_str(), "--tray" | "--hidden" | "--minimized" | "--background")
+    });
     let ui = AppWindow::new()?;
     let tray = Tray::new().ok();
     let state = Rc::new(RefCell::new(State::new()));
@@ -1610,6 +1615,10 @@ fn main() -> Result<(), slint::PlatformError> {
         sync_meta_to_ui(&ui, &st);
         ui.set_view(st.store.last_view.clamp(0, 7));
         apply_tray_language(tray.as_ref(), st.s(), st.store.autostart);
+        // Rewrite the Run entry so older installs also launch silently in tray.
+        if st.store.autostart && !start_hidden {
+            let _ = wallpaper::set_autostart(true);
+        }
     }
     refresh(&ui, &mut state.borrow_mut());
 
@@ -2474,7 +2483,15 @@ fn main() -> Result<(), slint::PlatformError> {
         );
     }
 
-    ui.run()
+    // Launch-at-login passes --tray: start silently in the background
+    // (system tray only) instead of popping the window onto the desktop.
+    if start_hidden && tray.is_some() {
+        // The window is never shown here; the tray "Open Wallina" action shows it on demand.
+        log::info("starting hidden in tray");
+        slint::run_event_loop_until_quit()
+    } else {
+        ui.run()
+    }
 }
 
 #[cfg(test)]
