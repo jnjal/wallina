@@ -10,7 +10,7 @@
 ![Slint](https://img.shields.io/badge/UI-Slint-blueviolet)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-0.2.3-brightgreen)
+![Version](https://img.shields.io/badge/version-0.2.4-brightgreen)
 
 والینا یک باینری بومی واحد با **Rust + Slint** است؛ بدون Electron، بدون WebView، بدون Node و بدون نیاز به حساب کاربری. مستقیم با API وال‌هیون کار می‌کند، تصاویر را محلی کش می‌کند و همه‌چیز را در یک **کارگاه استودیویی شیشه‌ای سرمه‌ای** جا می‌دهد: پس‌زمینه والپیپر محیطی، پنل‌های نیمه‌شفاف سرمه‌ای، لهجه کهربایی، بازرس سمت راست و تب‌های جدا برای تنظیمات، عملکرد و نمایشگرها. هدف فعلی ویندوز است و پشتیبانی لینوکس برای نسخه‌های آینده برنامه‌ریزی شده است.
 <!-- اسکرین‌شات اینجا اضافه شود: docs/screenshot.png -->
@@ -129,9 +129,9 @@
 
 ## نصب
 
-**نسخه فعلی: 0.2.3**
+**نسخه فعلی: 0.2.4**
 
-فایل **`Wallina-0.2.3-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. در Program Files نصب می‌شود و میانبر دسکتاپ و استارت‌منو و آنینستالر دارد.
+فایل **`Wallina-0.2.4-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. در Program Files نصب می‌شود و میانبر دسکتاپ و استارت‌منو و آنینستالر دارد.
 
 همه نسخه‌ها در [صفحه Releases](https://github.com/jnjal/wallina/releases) هستند.
 
@@ -179,10 +179,10 @@ cargo build --release
 اینستالر ویندوزی اسکریپت NSIS در `installer/wallina.nsi` است:
 
 ```bat
-makensis /DVERSION=0.2.3 installer\wallina.nsi
+makensis /DVERSION=0.2.4 installer\wallina.nsi
 ```
 
-خروجی `Wallina-0.2.3-setup.exe` در ریشه ریپو ساخته می‌شود.
+خروجی `Wallina-0.2.4-setup.exe` در ریشه ریپو ساخته می‌شود.
 
 ریلیزها روی GitHub Actions (فایل `.github/workflows/build-windows.yml`) بیلد و تست می‌شوند. ورک‌فلو را به‌صورت دستی با ورودی `version` اجرا کن؛ نسخه Cargo را به‌روزرسانی می‌کند، `cargo test --release` و `cargo build --release` را اجرا می‌کند، اینستالر NSIS را می‌سازد و یک GitHub Release با تگ `v<version>` منتشر می‌کند.
 

@@ -287,6 +287,7 @@ component Btn inherits Rectangle {
     in property <bool> primary: false;
     in property <bool> active: false;
     in property <bool> quiet: false;
+    out property <bool> hovered: ta.has-hover;
     callback clicked();
     height: 36px;
     border-radius: 9px;
@@ -656,12 +657,14 @@ component WallTile inherits Rectangle {
     callback fav-clicked();
     callback select-clicked();
 
+    property <bool> actions-visible: root.focused || root.selected || ta.has-hover
+        || set-action.hovered || dl-action.hovered;
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
     border-color: root.focused
         ? Theme.accent
-        : (root.selected ? Theme.accent.transparentize(0.2) : (ta.has-hover ? Theme.accent.transparentize(0.45) : Theme.line));
+        : (root.selected ? Theme.accent.transparentize(0.2) : (root.actions-visible ? Theme.accent.transparentize(0.45) : Theme.line));
     clip: true;
     animate border-color { duration: 120ms; }
 
@@ -706,20 +709,21 @@ component WallTile inherits Rectangle {
         active: root.selected;
         clicked => { root.select-clicked(); }
     }
-    if ta.has-hover || root.focused || root.selected: HorizontalLayout {
+    HorizontalLayout {
         x: (parent.width - 108px) / 2;
         y: 8px;
         width: 108px;
         height: 32px;
         spacing: 4px;
-        Btn {
+        opacity: root.actions-visible ? 1.0 : 0.0;
+        set-action := Btn {
             text: L.set-short;
             primary: true;
             width: 74px;
             height: 32px;
             clicked => { root.set-wall(); }
         }
-        Btn {
+        dl-action := Btn {
             text: "↓";
             width: 30px;
             height: 32px;
@@ -1287,7 +1291,7 @@ export component AppWindow inherits Window {
         background: transparent;
         Text {
             x: L.rtl ? root.content-w - root.pad - 460px : root.pad;
-            y: root.top-h + 10px;
+            y: 10px;
             width: 460px;
             height: 34px;
             text: root.view == 0 ? L.discover : L.favorites;
@@ -1299,7 +1303,7 @@ export component AppWindow inherits Window {
         }
         Text {
             x: L.rtl ? root.content-w - root.pad - 540px : root.pad;
-            y: root.top-h + 43px;
+            y: 43px;
             width: 540px;
             height: 20px;
             text: root.view == 0 ? L.discover-sub : root.status;
@@ -1311,7 +1315,7 @@ export component AppWindow inherits Window {
         }
         search-field := TextField {
             x: root.browse-search-x - root.content-x;
-            y: root.top-h + 66px;
+            y: 66px;
             width: root.search-w;
             height: 40px;
             text <=> root.query;
@@ -1320,7 +1324,7 @@ export component AppWindow inherits Window {
         }
         Btn {
             x: root.browse-searchbtn-x - root.content-x;
-            y: root.top-h + 66px;
+            y: 66px;
             width: 88px;
             height: 40px;
             text: L.search;
@@ -1329,7 +1333,7 @@ export component AppWindow inherits Window {
         }
         Btn {
             x: root.browse-filter-x - root.content-x;
-            y: root.top-h + 66px;
+            y: 66px;
             width: 100px;
             height: 40px;
             text: "≡ " + L.filters;
