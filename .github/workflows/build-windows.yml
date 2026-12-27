@@ -1,11 +1,11 @@
-name: build-windows
+name: Build Windows installer
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (e.g. 0.1.0)"
+        description: "Version (e.g. 0.3.0)"
         required: true
-        default: "0.1.0"
+        default: "0.3.0"
 permissions:
   contents: write
 jobs:
@@ -13,28 +13,26 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Set app version
-        shell: pwsh
-        run: |
-          $v = "${{ inputs.version }}"
-          (Get-Content Cargo.toml) -replace '^version = ".*"', "version = `"$v`"" | Set-Content Cargo.toml
-          Get-Content Cargo.toml | Select-String '^version'
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: wallina-windows
-      - run: cargo test --release
-      - run: cargo build --release
-      - name: Build installer (NSIS)
+      - name: Stamp version
         shell: pwsh
         run: |
-          if (-not (Test-Path assets\icon.ico)) { [IO.File]::WriteAllBytes("assets\icon.ico", [Convert]::FromBase64String((Get-Content assets\icon.ico.b64 -Raw))) }
-          choco install nsis -y --no-progress
-          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=${{ inputs.version }} installer\wallina.nsi
-      - name: Create tag and release
+          (Get-Content Cargo.toml) -replace '^version = ".*"', 'version = "${{ inputs.version }}"' |
+            Set-Content Cargo.toml
+      - name: Test
+        run: cargo test --release
+      - name: Build
+        run: cargo build --release
+      - name: Install NSIS
+        run: choco install nsis -y
+      - name: Make installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=${{ inputs.version }} /DEXE=..\target\release\wallina.exe installer\wallina.nsi
+      - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ inputs.version }}
           name: Wallina v${{ inputs.version }}
-          files: Wallina-${{ inputs.version }}-setup.exe
-          generate_release_notes: true
+          files: installer/Wallina-${{ inputs.version }}-setup.exe
