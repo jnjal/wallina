@@ -1,21 +1,19 @@
 [package]
 name = "wallina"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-description = "Wallina — lightweight Rust desktop app for Wallhaven wallpapers"
+description = "Wallina — Rust desktop app for Wallhaven wallpapers (Dioxus + Rust/UI)"
 license = "MIT"
-authors = ["Alireza (jnjal)"]
 
 [dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-18", "backend-winit", "renderer-femtovg"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+dioxus = { version = "0.6", features = ["desktop"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 directories = "6"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 
 [build-dependencies]
-slint-build = "1.19"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
@@ -31,9 +29,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_SystemInformation",
     "Win32_UI_Shell",
 ] }
+tray-icon = "0.19"
+muda = "0.15"
 
 [profile.release]
-# Smaller binary + faster cold start (idea 10).
 opt-level = "s"
 lto = "fat"
 codegen-units = 1
