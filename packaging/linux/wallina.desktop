@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wallina
+Comment=Browse, download and set Wallhaven wallpapers
+Exec=wallina
+Icon=wallina
+Terminal=false
+Categories=Graphics;Utility;
+StartupWMClass=wallina

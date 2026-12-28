@@ -15,7 +15,7 @@ body {
   overflow: hidden;
   user-select: none;
 }
-.app { display: flex; height: 100vh; background: var(--bg); color: var(--text); font-size: var(--font-size, 14px); }
+.app { color-scheme: var(--scheme, dark); display: flex; height: 100vh; background: var(--bg); color: var(--text); font-size: var(--font-size, 14px); }
 
 /* Sidebar */
 .sidebar {
@@ -170,3 +170,16 @@ body {
 a { color: var(--accent); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
+
+/* Back-to-top (created by the scroll bridge in main.rs) */
+.back-to-top {
+  position: fixed; bottom: 28px; inset-inline-end: 28px; z-index: 70;
+  width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--accent); color: var(--accent-text); font-size: 20px; font-weight: 800;
+  cursor: pointer; box-shadow: 0 10px 28px rgba(0,0,0,.4);
+  opacity: 0; pointer-events: none; transform: translateY(10px); transition: .2s;
+}
+.back-to-top.show { opacity: 1; pointer-events: auto; transform: none; }
+.back-to-top:hover { filter: brightness(1.08); }
+.meta-item { display: inline-flex; align-items: center; gap: 4px; }
+.dialog-panel { overflow-y: auto; }

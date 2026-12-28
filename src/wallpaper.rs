@@ -51,26 +51,100 @@ pub fn set_wallpaper(path: &Path, fa: bool) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
+fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
+    match std::process::Command::new(cmd).args(args).output() {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(not(windows))]
+fn desktop_env() -> String {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// Linux wallpaper: GNOME (gsettings), KDE Plasma
+/// (plasma-apply-wallpaperimage, qdbus fallback), XFCE (xfconf-query),
+/// then generic fallbacks (swww/feh/swaybg). Order follows the session.
+#[cfg(not(windows))]
 pub fn set_wallpaper(path: &Path, fa: bool) -> Result<(), String> {
     let p = path.to_string_lossy().to_string();
     let uri = format!("file://{p}");
-    let cmds: Vec<Vec<String>> = vec![
-        vec!["gsettings".into(), "set".into(), "org.gnome.desktop.background".into(), "picture-uri".into(), uri.clone()],
-        vec!["gsettings".into(), "set".into(), "org.gnome.desktop.background".into(), "picture-uri-dark".into(), uri],
-        vec!["swww".into(), "img".into(), p.clone()],
-        vec!["feh".into(), "--bg-fill".into(), p.clone()],
-        vec!["swaybg".into(), "-i".into(), p.clone(), "-m".into(), "fill".into()],
-        vec!["plasma-apply-wallpaperimage".into(), p],
-    ];
+    let de = desktop_env();
+
+    let gnome = |uri: &str| -> Result<(), String> {
+        run("gsettings", &["set", "org.gnome.desktop.background", "picture-uri", uri])?;
+        run("gsettings", &["set", "org.gnome.desktop.background", "picture-uri-dark", uri])
+    };
+    let kde = |p: &str| -> Result<(), String> {
+        if run("plasma-apply-wallpaperimage", &[p]).is_ok() {
+            return Ok(());
+        }
+        let script = format!(
+            "var allDesktops = desktops(); for (i=0;i<allDesktops.length;i++) {{ d = allDesktops[i]; d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = Array('Wallpaper','org.kde.image','General'); d.writeConfig('Image', 'file://{p}') }}"
+        );
+        for q in ["qdbus6", "qdbus"] {
+            if run(q, &["org.kde.plasmashell", "/PlasmaShell",
+                         "org.kde.PlasmaShell.evaluateScript", &script]).is_ok() {
+                return Ok(());
+            }
+        }
+        Err("KDE wallpaper tools failed".into())
+    };
+    let xfce = |p: &str| -> Result<(), String> {
+        let out = std::process::Command::new("xfconf-query")
+            .args(["-c", "xfce4-desktop", "-l"])
+            .output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err("xfconf-query failed".into());
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut done = false;
+        for prop in text.lines().map(str::trim)
+            .filter(|l| l.ends_with("/last-image"))
+        {
+            if run("xfconf-query", &["-c", "xfce4-desktop", "-p", prop, "-s", p]).is_ok() {
+                done = true;
+            }
+        }
+        if done { Ok(()) } else { Err("no XFCE backdrop property".into()) }
+    };
+
+    let mut attempts: Vec<(&str, Box<dyn Fn() -> Result<(), String>>)> = Vec::new();
+    if de.contains("kde") || de.contains("plasma") {
+        attempts.push(("kde", Box::new(|| kde(&p))));
+    } else if de.contains("xfce") {
+        attempts.push(("xfce", Box::new(|| xfce(&p))));
+    } else if de.contains("gnome") || de.contains("unity") || de.contains("budgie")
+        || de.contains("pantheon") || de.contains("cinnamon") || de.contains("mate")
+    {
+        attempts.push(("gnome", Box::new(|| gnome(&uri))));
+    }
+    // Generic fallbacks, then the other desktops as a last resort.
+    attempts.push(("swww", Box::new(|| run("swww", &["img", &p]))));
+    attempts.push(("feh", Box::new(|| run("feh", &["--bg-fill", &p]))));
+    attempts.push(("swaybg", Box::new(|| {
+        // swaybg stays in the foreground; spawn detached.
+        std::process::Command::new("swaybg").args(["-i", &p, "-m", "fill"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn().map(|_| ()).map_err(|e| e.to_string())
+    })));
+    attempts.push(("gnome", Box::new(|| gnome(&uri))));
+    attempts.push(("kde", Box::new(|| kde(&p))));
+    attempts.push(("xfce", Box::new(|| xfce(&p))));
+
     let mut last = String::new();
-    for c in cmds {
-        match std::process::Command::new(&c[0]).args(&c[1..]).output() {
-            Ok(o) if o.status.success() => return Ok(()),
-            Ok(o) => last = String::from_utf8_lossy(&o.stderr).to_string(),
-            Err(e) => last = e.to_string(),
+    for (_, f) in attempts {
+        match f() {
+            Ok(()) => return Ok(()),
+            Err(e) => last = e,
         }
     }
-    Err(format!("{} (gsettings/swww/feh): {last}",
+    Err(format!("{} (GNOME/KDE/XFCE/feh/swaybg): {last}",
                 if fa { "ابزار ست‌کردن والپیپر پیدا نشد" } else { "No wallpaper tool found" }))
 }
 
@@ -128,7 +202,29 @@ fn apply_wallpaper_style(style: i32) {
         }
     }
     #[cfg(not(windows))]
-    { let _ = style; }
+    {
+        // GNOME picture-options + XFCE image-style (best effort).
+        let gnome_opt = match style {
+            1 => "scaled", 2 => "stretched", 3 => "centered",
+            4 => "wallpaper", 5 => "spanned", _ => "zoom",
+        };
+        let _ = run("gsettings", &["set", "org.gnome.desktop.background",
+                                   "picture-options", gnome_opt]);
+        let xfce_style = match style {
+            1 => "4", 2 => "3", 3 => "1", 4 => "2", _ => "5",
+        };
+        if let Ok(out) = std::process::Command::new("xfconf-query")
+            .args(["-c", "xfce4-desktop", "-l"]).output()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for prop in text.lines().map(str::trim)
+                .filter(|l| l.ends_with("/image-style"))
+            {
+                let _ = run("xfconf-query",
+                            &["-c", "xfce4-desktop", "-p", prop, "-s", xfce_style]);
+            }
+        }
+    }
 }
 
 /// Set on one monitor (None = all). Windows: IDesktopWallpaper COM,
@@ -263,7 +359,24 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
         Ok(())
     }
     #[cfg(not(windows))]
-    { let _ = enabled; Ok(()) }
+    {
+        // XDG autostart entry (~/.config/autostart/wallina.desktop).
+        let home = std::env::var("HOME").map_err(|_| "HOME not set".to_string())?;
+        let dir = PathBuf::from(home).join(".config/autostart");
+        let file = dir.join("wallina.desktop");
+        if enabled {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let content = format!(
+                "[Desktop Entry]\nType=Application\nName=Wallina\nExec=\"{}\" --tray\nX-GNOME-Autostart-enabled=true\n",
+                exe.display()
+            );
+            std::fs::write(&file, content).map_err(|e| e.to_string())?;
+        } else {
+            let _ = std::fs::remove_file(&file);
+        }
+        Ok(())
+    }
 }
 
 pub fn scan_images(dir: &Path) -> Vec<String> {
@@ -294,7 +407,16 @@ pub fn on_battery() -> bool {
         false
     }
     #[cfg(not(windows))]
-    { false }
+    {
+        if let Ok(rd) = std::fs::read_dir("/sys/class/power_supply") {
+            for e in rd.flatten() {
+                if let Ok(status) = std::fs::read_to_string(e.path().join("status")) {
+                    if status.trim() == "Discharging" { return true; }
+                }
+            }
+        }
+        false
+    }
 }
 
 pub fn local_hour() -> u32 {
@@ -310,6 +432,11 @@ pub fn local_hour() -> u32 {
     }
     #[cfg(not(windows))]
     {
+        if let Ok(out) = std::process::Command::new("date").arg("+%H").output() {
+            if let Ok(h) = String::from_utf8_lossy(&out.stdout).trim().parse::<u32>() {
+                return h % 24;
+            }
+        }
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs()).unwrap_or(0);

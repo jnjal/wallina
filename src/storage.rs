@@ -75,8 +75,8 @@ fn d_monitor() -> i32 { -1 }
 fn d_cache_mb() -> u64 { 512 }
 fn d_true() -> bool { true }
 fn d_theme_mode() -> String { "manual".into() }
-fn d_light_theme() -> usize { 3 }
-fn d_dark_theme() -> usize { 8 }
+fn d_light_theme() -> usize { 0 }
+fn d_dark_theme() -> usize { 1 }
 fn d_font_size() -> u32 { 13 }
 fn d_card_size() -> i32 { 1 }
 fn d_rotation_source() -> String { "favorites".into() }
@@ -99,11 +99,16 @@ impl Store {
         let mut s: Self = std::fs::read_to_string(Self::path())
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+            // No store yet: parse "{}" so serde field defaults apply
+            // (dark theme, fa, cache limit, ...), not derive(Default) zeros.
+            .unwrap_or_else(|| serde_json::from_str("{}").unwrap_or_default());
         if s.language != "en" { s.language = "fa".into(); }
-        if s.theme >= 10 { s.theme = d_theme(); }
-        if s.light_theme >= 5 { s.light_theme = d_light_theme(); }
-        if s.dark_theme < 5 || s.dark_theme >= 10 { s.dark_theme = d_dark_theme(); }
+        // Migrate old 10 color themes to the light/dark pair.
+        s.theme = theme::migrate(s.theme);
+        s.light_theme = 0;
+        s.dark_theme = 1;
+        s.custom_accent.clear();
+        s.theme_sync = false;
         if s.theme_mode != "auto" { s.theme_mode = "manual".into(); }
         if s.rotation_source.is_empty() { s.rotation_source = d_rotation_source(); }
         s.font_size = s.font_size.clamp(10, 20);

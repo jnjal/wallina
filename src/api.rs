@@ -150,16 +150,66 @@ pub fn remote_collection_wallpapers(api_key: &str, username: &str, id: u64) -> R
     resp.json().map_err(|e| e.to_string())
 }
 
+/// On-disk thumbnail/full-image cache file for a wallpaper image.
+/// Returns the cached path, downloading it first when missing.
+pub fn cached_image(url: &str, id: &str, kind: &str) -> Result<std::path::PathBuf, String> {
+    let safe: String = id.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+    let ext = url.rsplit('.').next()
+        .filter(|e| matches!(e.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp"))
+        .unwrap_or("jpg");
+    let dir = crate::storage::Store::cache_dir().join(kind);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{safe}.{ext}"));
+    if path.exists() && std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 0 {
+        return Ok(path);
+    }
+    let bytes = download_bytes(url)?;
+    let tmp = path.with_extension("part");
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// data: URI for a cached image file (file:// is blocked by the webview).
+pub fn data_uri(path: &Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let mime = match path.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        _ => "image/jpeg",
+    };
+    Some(format!("data:{mime};base64,{}", crate::secret::b64_encode(&bytes)))
+}
+
+pub fn cached_path_if_present(id: &str, kind: &str) -> Option<std::path::PathBuf> {
+    let safe: String = id.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect();
+    let dir = crate::storage::Store::cache_dir().join(kind);
+    for ext in ["jpg", "jpeg", "png", "webp"] {
+        let p = dir.join(format!("{safe}.{ext}"));
+        if p.exists() && std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0) > 0 {
+            return Some(p);
+        }
+    }
+    None
+}
+
 /// Bounded on-disk image cache (size + entry count), oldest first.
+/// Covers the cache root and its thumbs/full subdirectories.
 pub fn prune_cache(max_bytes: u64) {
     const MAX_ENTRIES: usize = 1200;
-    let dir = crate::storage::Store::cache_dir();
-    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = std::fs::read_dir(&dir)
-        .map(|rd| rd.flatten().filter_map(|e| {
-            let m = e.metadata().ok()?;
-            Some((m.modified().ok()?, m.len(), e.path()))
-        }).collect())
-        .unwrap_or_default();
+    let root = crate::storage::Store::cache_dir();
+    let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = Vec::new();
+    for dir in [root.clone(), root.join("thumbs"), root.join("full")] {
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            files.extend(rd.flatten().filter_map(|e| {
+                let m = e.metadata().ok()?;
+                if !m.is_file() { return None; }
+                Some((m.modified().ok()?, m.len(), e.path()))
+            }));
+        }
+    }
     let mut total: u64 = files.iter().map(|f| f.1).sum();
     if total <= max_bytes && files.len() <= MAX_ENTRIES { return; }
     files.sort_by(|a, b| a.0.cmp(&b.0));
