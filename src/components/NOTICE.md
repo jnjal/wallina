@@ -12,6 +12,10 @@ Local adaptations (kept minimal):
   (upstream Switch is uncontrolled only)
 - `dialog.rs`: added controlled `open`/`on_close` to DialogContent so the
   inspector can be driven by app state (upstream is trigger-only)
+- `select.rs`: replaced the inline-JS dropdown with Dioxus state (`open`
+  signal + outside-click layer), so selects work inside the desktop webview
+  without relying on injected <script> execution; logical `start-0`/`ms-auto`
+  for RTL
 - `chips.rs`: ChipItem gained `checked`/`on_click` for filter chips
 
 Styling is Tailwind CSS v4 compiled from `assets/tailwind-input.css`

@@ -66,7 +66,7 @@ static DL_CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
 pub fn client() -> Result<reqwest::blocking::Client, String> {
     if let Some(c) = CLIENT.get() { return Ok(c.clone()); }
     let c = reqwest::blocking::Client::builder()
-        .user_agent("Wallina/0.3.0 (Windows; Rust Dioxus)")
+        .user_agent("Wallina/0.3.1 (Windows; Rust Dioxus)")
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(120))
         .build()
@@ -77,7 +77,7 @@ pub fn client() -> Result<reqwest::blocking::Client, String> {
 fn download_client() -> Result<reqwest::blocking::Client, String> {
     if let Some(c) = DL_CLIENT.get() { return Ok(c.clone()); }
     let c = reqwest::blocking::Client::builder()
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Wallina/0.3.0")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Wallina/0.3.1")
         .connect_timeout(std::time::Duration::from_secs(20))
         .timeout(std::time::Duration::from_secs(600))
         .build()

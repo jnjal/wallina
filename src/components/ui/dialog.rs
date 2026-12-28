@@ -86,7 +86,7 @@ pub fn DialogContent(
     );
 
     let close_button_class = format!(
-        "absolute top-4 right-4 p-1 rounded-sm focus:ring-2 focus:ring-offset-2 focus:outline-none [&_svg:not([class*='size-'])]:size-4 focus:ring-ring{}",
+        "absolute top-4 end-4 p-1 rounded-sm focus:ring-2 focus:ring-offset-2 focus:outline-none [&_svg:not([class*='size-'])]:size-4 focus:ring-ring{}",
         if show_close_button { "" } else { " hidden" }
     );
 

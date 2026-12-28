@@ -338,8 +338,13 @@ pub fn open_folder(path: &Path) {
 pub fn copy_text(text: &str) {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         if let Ok(mut child) = std::process::Command::new("cmd")
-            .args(["/C", "clip"]).stdin(std::process::Stdio::piped()).spawn()
+            .args(["/C", "clip"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
         {
             if let Some(mut stdin) = child.stdin.take() {
                 let _ = stdin.write_all(text.as_bytes());
@@ -367,17 +372,22 @@ pub fn copy_text(text: &str) {
 pub fn set_autostart(enabled: bool) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
         if enabled {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let cmd = format!("\"{}\" --tray", exe.display());
             let status = std::process::Command::new("reg")
                 .args(["add", key, "/v", "Wallina", "/t", "REG_SZ", "/d", cmd.as_str(), "/f"])
+                .creation_flags(CREATE_NO_WINDOW)
                 .status().map_err(|e| e.to_string())?;
             if !status.success() { return Err("reg add failed".into()); }
         } else {
             let _ = std::process::Command::new("reg")
-                .args(["delete", key, "/v", "Wallina", "/f"]).status();
+                .args(["delete", key, "/v", "Wallina", "/f"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status();
         }
         Ok(())
     }

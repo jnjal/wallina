@@ -10,7 +10,7 @@
 ![Dioxus](https://img.shields.io/badge/UI-Dioxus%200.7%20%2B%20Rust%2FUI-blueviolet)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(source)-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-0.3.0-brightgreen)
+![Version](https://img.shields.io/badge/version-0.3.1-brightgreen)
 
 Wallina is a native desktop app built with **Rust + Dioxus 0.7**, using **Rust/UI** components from [rust-ui.com](https://rust-ui.com/) (vendored under `src/components/`, MIT — see `src/components/NOTICE.md`). The UI layer uses Tailwind CSS v4 and the default Rust/UI light/dark palette (dark by default). It talks directly to the Wallhaven API, caches thumbnails and previews on disk, and keeps favorites, history, downloads, saved searches, collections and settings in a local JSON store.
 
@@ -128,21 +128,21 @@ Shortcuts are ignored while typing in an input, except `Esc`.
 
 ## Install
 
-**Current version: 0.3.0**
+**Current version: 0.3.1**
 
 ### Windows
 
-Download **`Wallina-0.3.0-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. The NSIS installer installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
+Download **`Wallina-0.3.1-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. The NSIS installer installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
 
 ### Linux (build from source)
 
-The GitHub release workflow publishes only the Windows installer. Linux builds are supported from source using the script in `packaging/linux/build-deb.sh`, which builds `wallina_0.3.0_amd64.deb` (requires `cargo`, `dpkg-deb`, and GTK3/WebKitGTK 4.1 development libraries):
+The GitHub release workflow publishes only the Windows installer. Linux builds are supported from source using the script in `packaging/linux/build-deb.sh`, which builds `wallina_0.3.1_amd64.deb` (requires `cargo`, `dpkg-deb`, and GTK3/WebKitGTK 4.1 development libraries):
 
 ```bash
 git clone https://github.com/jnjal/wallina.git
 cd wallina
 ./packaging/linux/build-deb.sh
-sudo apt install ./wallina_0.3.0_amd64.deb
+sudo apt install ./wallina_0.3.1_amd64.deb
 ```
 
 All published versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
@@ -171,7 +171,7 @@ Get a key from [wallhaven.cc/settings/account](https://wallhaven.cc/settings/acc
 - **Linux:** GNOME (`gsettings`), KDE Plasma (`plasma-apply-wallpaperimage` / `qdbus`), XFCE (`xfconf-query`), with `feh`/`swaybg` fallbacks.
 - **Fit modes** — Fill, Fit, Stretch, Center, Tile and Span.
 
-Downloads default to `Pictures/Wallina` (configurable). The store (`store.json`) and image cache live in the user's config/cache directories. The store keeps the same on-disk shape as the Slint-era app so existing favorites, history, downloads, filters and settings survive upgrading to 0.3.0.
+Downloads default to `Pictures/Wallina` (configurable). The store (`store.json`) and image cache live in the user's config/cache directories. The store keeps the same on-disk shape as the Slint-era app so existing favorites, history, downloads, filters and settings survive upgrading to 0.3.1.
 
 ## Troubleshooting
 
@@ -198,10 +198,10 @@ cargo build --release
 The installer script is `installer/wallina.nsi`:
 
 ```bat
-makensis /DVERSION=0.3.0 /DEXE=..\target\release\wallina.exe installer\wallina.nsi
+makensis /DVERSION=0.3.1 /DEXE=..\target\release\wallina.exe installer\wallina.nsi
 ```
 
-It writes `Wallina-0.3.0-setup.exe` into the `installer/` folder.
+It writes `Wallina-0.3.1-setup.exe` into the `installer/` folder.
 
 ### CI and releases
 

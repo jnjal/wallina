@@ -3,9 +3,10 @@
 @layer theme, base, components, utilities;
 @layer theme {
   :root, :host {
-    --font-sans: var(--font-sans);
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+      "Segoe UI Symbol", "Noto Color Emoji";
     --font-mono: var(--font-mono);
-    --color-red-100: oklch(93.6% 0.032 17.717);
     --color-red-500: oklch(63.7% 0.237 25.331);
     --color-orange-300: oklch(83.7% 0.128 66.29);
     --color-yellow-400: oklch(85.2% 0.199 91.936);
@@ -16,7 +17,6 @@
     --color-green-500: oklch(72.3% 0.219 149.579);
     --color-green-600: oklch(62.7% 0.194 149.214);
     --color-sky-300: oklch(82.8% 0.111 230.318);
-    --color-blue-100: oklch(93.2% 0.032 255.585);
     --color-blue-400: oklch(70.7% 0.165 254.624);
     --color-blue-500: oklch(62.3% 0.214 259.815);
     --color-blue-600: oklch(54.6% 0.245 262.881);
@@ -282,6 +282,12 @@
   .inset-y-0 {
     inset-block: 0px;
   }
+  .start-0 {
+    inset-inline-start: calc(var(--spacing) * 0);
+  }
+  .end-4 {
+    inset-inline-end: calc(var(--spacing) * 4);
+  }
   .-top-1 {
     top: calc(var(--spacing) * -1);
   }
@@ -398,6 +404,9 @@
   }
   .z-30 {
     z-index: 30;
+  }
+  .z-40 {
+    z-index: 40;
   }
   .z-50 {
     z-index: 50;
@@ -517,6 +526,9 @@
   }
   .my-\[5px\] {
     margin-block: 5px;
+  }
+  .ms-auto {
+    margin-inline-start: auto;
   }
   .-mt-1 {
     margin-top: calc(var(--spacing) * -1);
@@ -978,6 +990,9 @@
   }
   .w-\[400px\] {
     width: 400px;
+  }
+  .w-\[980px\] {
+    width: 980px;
   }
   .w-auto {
     width: auto;
@@ -2604,6 +2619,9 @@
   }
   .paused {
     animation-play-state: paused;
+  }
+  .running {
+    animation-play-state: running;
   }
   :is(.\*\:transition-all > *) {
     transition-property: all;
@@ -4298,12 +4316,6 @@
   .data-\[state\=closed\]\:opacity-0[data-state="closed"] {
     opacity: 0%;
   }
-  .data-\[state\=closed\]\:data-\[position\=Above\]\:origin-bottom[data-state="closed"][data-position="Above"] {
-    transform-origin: bottom;
-  }
-  .data-\[state\=closed\]\:data-\[position\=Below\]\:origin-top[data-state="closed"][data-position="Below"] {
-    transform-origin: top;
-  }
   .data-\[state\=on\]\:bg-accent[data-state="on"] {
     background-color: var(--accent);
   }
@@ -4375,12 +4387,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
     }
-  }
-  .data-\[state\=open\]\:data-\[position\=Above\]\:origin-bottom[data-state="open"][data-position="Above"] {
-    transform-origin: bottom;
-  }
-  .data-\[state\=open\]\:data-\[position\=Below\]\:origin-top[data-state="open"][data-position="Below"] {
-    transform-origin: top;
   }
   .data-\[state\=selected\]\:bg-muted[data-state="selected"] {
     background-color: var(--muted);
@@ -5311,7 +5317,7 @@
 :root {
   --bottom__nav__height: 4rem;
   --radius: 0.625rem;
-  --font-sans: 'Inter', sans-serif;
+  --font-sans: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);

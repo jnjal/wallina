@@ -1,4 +1,5 @@
-//! Wallina 0.3.0 — Dioxus + Rust/UI (shadcn-style) rewrite.
+#![cfg_attr(all(not(debug_assertions), not(test)), windows_subsystem = "windows")]
+//! Wallina — Dioxus + Rust/UI (shadcn-style) desktop app.
 //! Wallhaven search/filters, favorites, history, downloaded view, local and
 //! remote collections, local library, per-monitor set + fit modes,
 //! auto-rotation, tray + silent autostart, light/dark Rust/UI theme,
@@ -34,6 +35,21 @@ const CSS: &str = include_str!("../assets/style.css");
 /// (assets/tailwind-input.css -> assets/tailwind.css).
 const TAILWIND_CSS: &str = include_str!("../assets/tailwind.css");
 const FONT_B64: &str = include_str!("../assets/fonts/Vazirmatn.ttf.b64");
+/// Real Wallina logo rasterized to 32px (tray) and 128px (window/taskbar)
+/// as RGBA base64 so no runtime image decoder is needed.
+const ICON32_B64: &str = include_str!("../assets/icon32.rgba.b64");
+const ICON128_B64: &str = include_str!("../assets/icon128.rgba.b64");
+
+fn icon_rgba(size: u32) -> Option<Vec<u8>> {
+    use std::sync::OnceLock;
+    static ICON32: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    static ICON128: OnceLock<Option<Vec<u8>>> = OnceLock::new();
+    match size {
+        32 => ICON32.get_or_init(|| secret::b64_decode(ICON32_B64)).clone(),
+        128 => ICON128.get_or_init(|| secret::b64_decode(ICON128_B64)).clone(),
+        _ => None,
+    }
+}
 
 /// App CSS with the embedded Vazirmatn font (works without a system font).
 fn app_css() -> &'static str {
@@ -50,12 +66,16 @@ fn main() {
     let silent = std::env::args().any(|a| a == "--tray");
     let store = Store::load();
     api::prune_cache(store.cache_limit_mb * 1024 * 1024);
-    let mut cfg = dioxus::desktop::Config::new().with_window(
-        dioxus::desktop::WindowBuilder::new()
-            .with_title("Wallina")
-            .with_inner_size(dioxus::desktop::tao::dpi::LogicalSize::new(1280.0, 820.0))
-            .with_visible(!silent),
-    );
+    let mut window = dioxus::desktop::WindowBuilder::new()
+        .with_title("Wallina")
+        .with_inner_size(dioxus::desktop::tao::dpi::LogicalSize::new(1280.0, 820.0))
+        .with_visible(!silent);
+    if let Some(rgba) = icon_rgba(128) {
+        if let Ok(icon) = dioxus::desktop::tao::window::Icon::from_rgba(rgba, 128, 128) {
+            window = window.with_window_icon(Some(icon));
+        }
+    }
+    let mut cfg = dioxus::desktop::Config::new().with_window(window);
     if store.close_to_tray {
         cfg = cfg.with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides);
     }
@@ -122,20 +142,13 @@ mod tray {
         let quit = MenuItem::new("Quit", true, None);
         let _ = IDS.set((show.id().clone(), quit.id().clone()));
         let _ = menu.append_items(&[&show, &quit]);
-        let mut rgba = vec![0u8; 32 * 32 * 4];
-        for y in 0..32 {
-            for x in 0..32 {
-                let i = (y * 32 + x) * 4;
-                let mountain = y > 26 - (x.min(31 - x) / 2);
-                let (r, g, b) = if mountain { (255, 200, 61) } else { (13, 23, 42) };
-                rgba[i] = r; rgba[i + 1] = g; rgba[i + 2] = b; rgba[i + 3] = 255;
-            }
-        }
         let mut builder = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip("Wallina");
-        if let Ok(icon) = Icon::from_rgba(rgba, 32, 32) {
-            builder = builder.with_icon(icon);
+        if let Some(rgba) = crate::icon_rgba(32) {
+            if let Ok(icon) = Icon::from_rgba(rgba, 32, 32) {
+                builder = builder.with_icon(icon);
+            }
         }
         #[cfg(target_os = "linux")]
         std::thread::spawn(forward_events);
@@ -201,7 +214,14 @@ fn t<'a>(fa: bool, fa_s: &'a str, en_s: &'a str) -> &'a str { if fa { fa_s } els
 
 fn open_url(url: &str) {
     #[cfg(windows)]
-    { let _ = std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn(); }
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
     #[cfg(target_os = "macos")]
     { let _ = std::process::Command::new("open").arg(url).spawn(); }
     #[cfg(all(not(windows), not(target_os = "macos")))]
@@ -242,6 +262,26 @@ fn App() -> Element {
         store.read().font_size + 1,
         [210, 260, 330][store.read().card_size.clamp(0, 2) as usize]
     );
+
+    // Keep the document root (body, scrollbars, native controls) in sync with
+    // the selected Rust/UI palette as well as the .app element.
+    use_effect(move || {
+        let s = store.read();
+        let p = theme::palette(s.theme);
+        let root_vars = format!(
+            "{}--font-size:{}px;--card-min:{}px;",
+            p.css_vars(),
+            s.font_size + 1,
+            [210, 260, 330][s.card_size.clamp(0, 2) as usize]
+        );
+        let dark = p.dark;
+        drop(s);
+        let js = format!(
+            "(function(){{var r=document.documentElement;r.setAttribute('style','{root_vars}');r.classList.toggle('dark',{dark});r.style.colorScheme='{scheme}';}})();",
+            scheme = if dark { "dark" } else { "light" }
+        );
+        let _ = dioxus::document::eval(&js);
+    });
 
     // Initial search (or offline last results).
     use_future(move || async move {
@@ -1122,7 +1162,7 @@ fn Inspector(
             DialogContent {
                 open: true,
                 on_close: move |_| inspector.set(None),
-                class: "dialog-panel",
+                class: "dialog-panel w-[980px] overflow-y-auto",
                 img { class: "preview", src: "{preview_src}", loading: "lazy", decoding: "async", alt: "{w.id}" }
                 div { class: "row",
                     Badge { variant: BadgeVariant::Secondary, "{w.resolution}" }

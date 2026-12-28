@@ -1,11 +1,11 @@
-; Wallina NSIS installer — build: makensis /DVERSION=0.3.0 installer/wallina.nsi
+; Wallina NSIS installer — build: makensis /DVERSION=0.3.1 installer/wallina.nsi
 ; Expects the release binary at target/x86_64-pc-windows-gnu/release/wallina.exe
 ; (override with /DEXE=path\to\wallina.exe).
 Unicode True
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.3.0"
+  !define VERSION "0.3.1"
 !endif
 !ifndef EXE
   !define EXE "..\target\x86_64-pc-windows-gnu\release\wallina.exe"
@@ -13,10 +13,14 @@ Unicode True
 
 Name "Wallina"
 OutFile "Wallina-${VERSION}-setup.exe"
+Icon "..\assets\icon.ico"
+UninstallIcon "..\assets\icon.ico"
 InstallDir "$PROGRAMFILES64\Wallina"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
+!define MUI_ICON "..\assets\icon.ico"
+!define MUI_UNICON "..\assets\icon.ico"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
