@@ -170,7 +170,7 @@ pub fn DialogContent(
                 r#type: "button",
                 class: "{close_button_class}",
                 "data-dialog-close": "{target_id}",
-                aria_label: "Close dialog",
+                "aria-label": "Close dialog",
                 onclick: move |e| { if let Some(h) = &on_close { h.call(e); } },
                 span { class: "hidden", "Close Dialog" }
                 X {}
@@ -197,7 +197,7 @@ pub fn DialogClose(#[props(into, optional)] class: Option<String>, children: Ele
         button {
             class: "{merged}",
             "data-dialog-close": "{ctx.target_id}",
-            aria_label: "Close dialog",
+            "aria-label": "Close dialog",
             {children}
         }
     }
@@ -214,7 +214,7 @@ pub fn DialogAction(#[props(into, optional)] class: Option<String>, children: El
         button {
             class: "{merged}",
             "data-dialog-close": "{ctx.target_id}",
-            aria_label: "Close dialog",
+            "aria-label": "Close dialog",
             {children}
         }
     }

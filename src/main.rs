@@ -696,13 +696,19 @@ fn FiltersBar(
                     class: "w-[150px]",
                     default_value: filters::SORTINGS.iter().find(|(v,_,_)| *v==f.sorting).map(|(_,fa_l,en_l)| t(fa,fa_l,en_l).to_string()).unwrap_or_else(|| f.sorting.clone()),
                     on_change: move |v: Option<String>| {
-                        if let Some(v) = v { store.with_mut(|s| s.filters.sorting = v); }
+                        if let Some(label) = v {
+                            let raw = filters::SORTINGS.iter()
+                                .find(|(_, fa_l, en_l)| t(fa, fa_l, en_l) == label)
+                                .map(|(val, _, _)| (*val).to_string())
+                                .unwrap_or(label);
+                            store.with_mut(|s| { s.filters.sorting = raw; s.save_async(); });
+                        }
                     },
                     SelectTrigger { SelectValue { placeholder: t(fa, "مرتب‌سازی", "Sorting") } }
                     SelectContent {
                         SelectGroup {
-                            for (val, fa_l, en_l) in filters::SORTINGS {
-                                SelectOption { value: val.to_string(), {t(fa, fa_l, en_l)} }
+                            for (_, fa_l, en_l) in filters::SORTINGS {
+                                SelectOption { value: t(fa, fa_l, en_l).to_string(), {t(fa, fa_l, en_l)} }
                             }
                         }
                     }
@@ -712,15 +718,21 @@ fn FiltersBar(
                 div { class: "field",
                     span { class: "label", {t(fa, "بازه برترین‌ها", "Top range")} }
                     Select {
-                        default_value: f.top_range.clone(),
+                        default_value: filters::TOP_RANGES.iter().find(|(v,_,_)| *v==f.top_range).map(|(_,fa_l,en_l)| t(fa,fa_l,en_l).to_string()).unwrap_or_else(|| f.top_range.clone()),
                         on_change: move |v: Option<String>| {
-                            if let Some(v) = v { store.with_mut(|s| s.filters.top_range = v); }
+                            if let Some(label) = v {
+                                let raw = filters::TOP_RANGES.iter()
+                                    .find(|(_, fa_l, en_l)| t(fa, fa_l, en_l) == label)
+                                    .map(|(val, _, _)| (*val).to_string())
+                                    .unwrap_or(label);
+                                store.with_mut(|s| { s.filters.top_range = raw; s.save_async(); });
+                            }
                         },
                         SelectTrigger { SelectValue { placeholder: t(fa, "بازه", "Range") } }
                         SelectContent {
                             SelectGroup {
-                                for (val, fa_l, en_l) in filters::TOP_RANGES {
-                                    SelectOption { value: val.to_string(), {t(fa, fa_l, en_l)} }
+                                for (_, fa_l, en_l) in filters::TOP_RANGES {
+                                    SelectOption { value: t(fa, fa_l, en_l).to_string(), {t(fa, fa_l, en_l)} }
                                 }
                             }
                         }
@@ -733,13 +745,19 @@ fn FiltersBar(
                     class: "w-[130px]",
                     default_value: if f.atleast.is_empty() { t(fa,"هر اندازه","Any").to_string() } else { f.atleast.clone() },
                     on_change: move |v: Option<String>| {
-                        if let Some(v) = v { store.with_mut(|s| s.filters.atleast = v); }
+                        if let Some(label) = v {
+                            let raw = if label == t(fa, "هر اندازه", "Any") { String::new() } else { label };
+                            store.with_mut(|s| { s.filters.atleast = raw; s.save_async(); });
+                        }
                     },
                     SelectTrigger { SelectValue { placeholder: t(fa, "هر اندازه", "Any") } }
                     SelectContent {
                         SelectGroup {
                             for r in filters::RESOLUTIONS {
-                                SelectOption { value: r.to_string(), {if r.is_empty() { t(fa, "هر اندازه", "Any") } else { r }} }
+                                SelectOption {
+                                    value: if r.is_empty() { t(fa, "هر اندازه", "Any").to_string() } else { (*r).to_string() },
+                                    {if r.is_empty() { t(fa, "هر اندازه", "Any") } else { *r }}
+                                }
                             }
                         }
                     }
@@ -751,13 +769,19 @@ fn FiltersBar(
                     class: "w-[130px]",
                     default_value: if f.ratios.is_empty() { t(fa,"همه","All").to_string() } else { f.ratios.clone() },
                     on_change: move |v: Option<String>| {
-                        if let Some(v) = v { store.with_mut(|s| s.filters.ratios = v); }
+                        if let Some(label) = v {
+                            let raw = if label == t(fa, "همه", "All") { String::new() } else { label };
+                            store.with_mut(|s| { s.filters.ratios = raw; s.save_async(); });
+                        }
                     },
                     SelectTrigger { SelectValue { placeholder: t(fa, "همه", "All") } }
                     SelectContent {
                         SelectGroup {
                             for r in filters::RATIOS {
-                                SelectOption { value: r.to_string(), {if r.is_empty() { t(fa, "همه", "All") } else { r }} }
+                                SelectOption {
+                                    value: if r.is_empty() { t(fa, "همه", "All").to_string() } else { (*r).to_string() },
+                                    {if r.is_empty() { t(fa, "همه", "All") } else { *r }}
+                                }
                             }
                         }
                     }
@@ -1181,44 +1205,56 @@ fn LibraryView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element {
     } else {
         wallpaper::scan_images(std::path::Path::new(&dir))
     };
+    let entries: Vec<(String, String, String)> = images
+        .into_iter()
+        .map(|path| {
+            let p = std::path::Path::new(&path);
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(&path).to_string();
+            let src = api::data_uri(p).unwrap_or_default();
+            (path, name, src)
+        })
+        .collect();
     rsx! {
-        div { class: "filters",
-            div { class: "field grow",
-                span { class: "label", {t(fa, "پوشه کتابخانه محلی", "Local library folder")} }
-                input {
-                    class: "input", value: "{dir}",
-                    placeholder: "C:\\Pictures\\Wallpapers",
-                    oninput: move |e| store.with_mut(|s| { s.library_dir = e.value(); s.save_async(); }),
+        div { class: "settings",
+            div { class: "filters",
+                div { class: "field grow",
+                    span { class: "label", {t(fa, "پوشه کتابخانه محلی", "Local library folder")} }
+                    input {
+                        class: "input", value: "{dir}",
+                        placeholder: "C:\\Pictures\\Wallpapers",
+                        oninput: move |e| store.with_mut(|s| { s.library_dir = e.value(); s.save_async(); }),
+                    }
                 }
             }
-        }
-        if images.is_empty() {
-            div { class: "empty", {t(fa, "عکسی در این پوشه پیدا نشد.", "No images found in this folder.")} }
-        } else {
-            div { class: "grid",
-                for path in images {
-                    {
-                        let p_set = path.clone();
-                        rsx! {
-                            div { class: "tile",
-                                img { loading: "lazy", decoding: "async", src: "file:///{path.replace('\\\\', \"/\")}", loading: "lazy" }
-                                div { class: "actions",
-                                    button {
-                                        class: "icon-btn",
-                                        onclick: move |_| {
-                                            let monitor = store.read().target_monitor;
-                                            let style = store.read().wallpaper_style;
-                                            let m = if monitor < 0 { None } else { Some(monitor as usize) };
-                                            match wallpaper::set_wallpaper_monitor(
-                                                std::path::Path::new(&p_set), fa, m, style) {
-                                                Ok(()) => toast.set(t(fa, "والپیپر ست شد", "Wallpaper set").into()),
-                                                Err(e) => toast.set(e),
-                                            }
-                                        },
-                                        icons::Monitor { class: "size-4" }
+            if entries.is_empty() {
+                div { class: "empty", {t(fa, "عکسی در این پوشه پیدا نشد.", "No images found in this folder.")} }
+            } else {
+                div { class: "grid",
+                    for (path, name, src) in entries {
+                        {
+                            let p_set = path;
+                            rsx! {
+                                div { class: "tile",
+                                    img { loading: "lazy", decoding: "async", src: "{src}" }
+                                    div { class: "actions",
+                                        button {
+                                            class: "icon-btn",
+                                            title: t(fa, "ست‌کردن", "Set"),
+                                            onclick: move |_| {
+                                                let monitor = store.read().target_monitor;
+                                                let style = store.read().wallpaper_style;
+                                                let m = if monitor < 0 { None } else { Some(monitor as usize) };
+                                                match wallpaper::set_wallpaper_monitor(
+                                                    std::path::Path::new(&p_set), fa, m, style) {
+                                                    Ok(()) => toast.set(t(fa, "والپیپر ست شد", "Wallpaper set").into()),
+                                                    Err(e) => toast.set(e),
+                                                }
+                                            },
+                                            icons::Monitor { class: "size-4" }
+                                        }
                                     }
+                                    div { class: "meta", b { "{name}" } }
                                 }
-                                div { class: "meta", b { "{path.rsplit(['/', '\\\\']).next().unwrap_or(\"\")}" } }
                             }
                         }
                     }
@@ -1235,7 +1271,6 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
     let (mw, mh, monitors) = wallpaper::monitor_info();
     rsx! {
         div { class: "settings",
-            }
             Card { CardHeader { CardTitle { {t(fa, "حساب وال‌هیون", "Wallhaven account")} } } CardContent {
                 div { class: "field", style: "display:flex;flex-direction:column;gap:6px",
                     span { class: "label", {t(fa, "کلید API (اختیاری؛ برای NSFW و کالکشن‌ها)", "API key (optional; NSFW & collections)")} }
@@ -1258,7 +1293,7 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
             }
             }
             Card { CardHeader { CardTitle { {t(fa, "نمایشگر و حالت والپیپر", "Display & fit mode")} } } CardContent {
-                p { class: "label", "{mw}×{mh} · {monitors} {t(fa, \"مانیتور\", \"monitor(s)\")}" }
+                p { class: "label", {format!("{mw}×{mh} · {monitors} {}", t(fa, "مانیتور", "monitor(s)"))} }
                 div { class: "setting-row",
                     span { class: "label", {t(fa, "مانیتور هدف", "Target monitor")} }
                     select {
@@ -1269,7 +1304,7 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
                         }),
                         option { value: "-1", {t(fa, "همه مانیتورها", "All monitors")} }
                         for i in 0..monitors {
-                            option { value: "{i}", "{t(fa, \"مانیتور\", \"Monitor\")} {i + 1}" }
+                            option { value: "{i}", {t(fa, "مانیتور", "Monitor")} " " {i + 1} }
                         }
                     }
                 }
@@ -1421,6 +1456,7 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1436,7 +1472,6 @@ fn AboutView(
     let version = update::current_version();
     rsx! {
         div { class: "settings",
-            }
             Card { CardHeader { CardTitle { "Wallina" } } CardContent {
                 p { class: "label", style: "line-height:1.9",
                     {t(fa, "نسخه", "Version")} " {version}"

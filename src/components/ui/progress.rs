@@ -17,9 +17,9 @@ pub fn Progress(
         div {
             "data-name": "Progress",
             role: "progressbar",
-            aria_valuemin: "0",
-            aria_valuemax: "{max}",
-            aria_valuenow: "{value}",
+            "aria-valuemin": "0",
+            "aria-valuemax": "{max}",
+            "aria-valuenow": "{value}",
             class: "{merged}",
             div {
                 class: "flex-1 w-full h-full transition-all duration-300 ease-in-out bg-primary",

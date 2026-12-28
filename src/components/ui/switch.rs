@@ -18,7 +18,9 @@ pub fn Switch(
 ) -> Element {
     let mut is_checked = use_signal(|| checked);
     // Keep in sync when the parent value changes.
-    use_effect(move || is_checked.set(checked));
+    use_effect(move || {
+        is_checked.set(checked);
+    });
     let state = if is_checked() { "checked" } else { "unchecked" };
 
     let track_class = tw_merge!(
@@ -32,8 +34,8 @@ pub fn Switch(
             id: id.as_deref().unwrap_or(""),
             r#type: "button",
             role: "switch",
-            aria_checked: "{is_checked()}",
-            aria_label: aria_label.as_deref().unwrap_or("Toggle switch"),
+            "aria-checked": if is_checked() { "true" } else { "false" },
+            "aria-label": aria_label.as_deref().unwrap_or("Toggle switch"),
             "data-state": "{state}",
             class: "{track_class}",
             onclick: move |_| {

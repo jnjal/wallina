@@ -86,24 +86,24 @@ pub fn Button(
 
     if let Some(url) = href {
         rsx! {
-            Link {
-                id: id,
+            a {
+                id: id.as_deref(),
                 class: "{merged_class}",
-                to: url,
-                "aria-label": aria_label.as_deref(),
-                title: title.as_deref(),
+                href: "{url}",
+                "aria-label": aria_label.as_deref().unwrap_or(""),
+                title: title.as_deref().unwrap_or(""),
                 {children}
             }
         }
     } else {
         rsx! {
             button {
-                id: id.as_deref(),
+                id: id.as_deref().unwrap_or(""),
                 class: "{merged_class}",
                 r#type: button_type.as_deref().unwrap_or("button"),
                 disabled,
-                "aria-label": aria_label.as_deref(),
-                title: title.as_deref(),
+                "aria-label": aria_label.as_deref().unwrap_or(""),
+                title: title.as_deref().unwrap_or(""),
                 onclick: move |e| {
                     if let Some(handler) = &onclick {
                         handler.call(e);
