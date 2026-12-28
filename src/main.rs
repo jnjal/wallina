@@ -1304,7 +1304,7 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
                         }),
                         option { value: "-1", {t(fa, "همه مانیتورها", "All monitors")} }
                         for i in 0..monitors {
-                            option { value: "{i}", {t(fa, "مانیتور", "Monitor")} " " {i + 1} }
+                            option { value: "{i}", {format!("{} {}", t(fa, "مانیتور", "Monitor"), i + 1)} }
                         }
                     }
                 }
