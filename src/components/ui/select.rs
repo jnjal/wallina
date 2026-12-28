@@ -128,6 +128,7 @@ pub fn SelectContent(
     #[props(default = SelectPosition::Below)] position: SelectPosition,
 ) -> Element {
     let ctx = use_context::<SelectContext>();
+    let open = ctx.open;
     let (on_scroll, can_scroll_up, can_scroll_down) = use_can_scroll_vertical();
 
     let merged = tw_merge!(
@@ -136,7 +137,7 @@ pub fn SelectContent(
     );
 
     rsx! {
-        if ctx.open() {
+        if open() {
             div {
                 "data-name": "SelectContent",
                 class: "{merged}",
