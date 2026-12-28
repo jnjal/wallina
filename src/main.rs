@@ -1006,7 +1006,7 @@ fn WallpaperGrid(
                                     size: ButtonSize::IconSm,
                                     class: "size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
                                     title: t(fa, "ست‌کردن", "Set"),
-                                    onclick: move |e| { e.stop_propagation(); set_wallpaper_action(store, w_set.clone(), toast, progress); },
+                                    onclick: move |e: MouseEvent| { e.stop_propagation(); set_wallpaper_action(store, w_set.clone(), toast, progress); },
                                     icons::Monitor { class: "size-4" }
                                 }
                                 Button {
@@ -1014,7 +1014,7 @@ fn WallpaperGrid(
                                     size: ButtonSize::IconSm,
                                     class: "size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
                                     title: t(fa, "دانلود", "Download"),
-                                    onclick: move |e| { e.stop_propagation(); download_action(store, w_dl.clone(), toast, progress); },
+                                    onclick: move |e: MouseEvent| { e.stop_propagation(); download_action(store, w_dl.clone(), toast, progress); },
                                     icons::Download { class: "size-4" }
                                 }
                                 Button {
@@ -1022,7 +1022,7 @@ fn WallpaperGrid(
                                     size: ButtonSize::IconSm,
                                     class: "relative size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
                                     title: t(fa, "علاقه‌مندی", "Favorite"),
-                                    onclick: move |e| {
+                                    onclick: move |e: MouseEvent| {
                                         e.stop_propagation();
                                         store.with_mut(|s| { s.toggle_favorite(&w_fav); s.save_async(); });
                                     },
