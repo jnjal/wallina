@@ -1,6 +1,8 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use crate::api::{download_bytes, Wallpaper};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use crate::api::{stream_download, DlEvent, Wallpaper};
 
 fn extension_for(w: &Wallpaper) -> String {
     const ALLOWED: [&str; 7] = ["jpg", "jpeg", "png", "webp", "bmp", "gif", "avif"];
@@ -25,11 +27,32 @@ pub fn file_name(w: &Wallpaper) -> String {
 pub fn download(w: &Wallpaper, dir: &Path) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join(file_name(w));
-    if !path.exists() {
-        let bytes = download_bytes(&w.path)?;
-        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let existing = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    if existing > 0 {
+        return Ok(path);
     }
-    Ok(path)
+    let pause = Arc::new(AtomicBool::new(false));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let outcome: Arc<Mutex<Option<Result<(), String>>>> = Arc::new(Mutex::new(None));
+    let sink = outcome.clone();
+    stream_download(&w.path, &path, existing, pause, cancel, |ev| match ev {
+        DlEvent::Done => {
+            if let Ok(mut guard) = sink.lock() { *guard = Some(Ok(())); }
+        }
+        DlEvent::Failed(e) => {
+            if let Ok(mut guard) = sink.lock() { *guard = Some(Err(e)); }
+        }
+        DlEvent::Canceled => {
+            if let Ok(mut guard) = sink.lock() { *guard = Some(Err("canceled".into())); }
+        }
+        _ => {}
+    });
+    let result = outcome.lock().ok().and_then(|mut guard| guard.take());
+    match result {
+        Some(Ok(())) if path.exists() => Ok(path),
+        Some(Err(e)) => Err(e),
+        _ => Err("download failed".into()),
+    }
 }
 
 #[cfg(windows)]

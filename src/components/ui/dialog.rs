@@ -76,6 +76,9 @@ pub fn DialogContent(
     let target_id = ctx.target_id.clone();
     let backdrop_id = format!("{}_backdrop", target_id);
     let backdrop_behavior = if close_on_backdrop_click { "auto" } else { "manual" };
+    // Controlled dialogs (Wallina inspector) are driven by Dioxus state and
+    // don't have a DialogTrigger, so the trigger-based script is not needed.
+    let controlled = open.is_some();
 
     let merged = tw_merge!(
         "relative bg-background border rounded-2xl shadow-lg p-6 w-full max-w-[calc(100%-2rem)] max-h-[85vh] fixed top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%] z-100 transition-all duration-200 data-[state=closed]:opacity-0 data-[state=closed]:scale-95 data-[state=open]:opacity-100 data-[state=open]:scale-100",
@@ -155,11 +158,17 @@ pub fn DialogContent(
             class: "fixed inset-0 transition-opacity duration-200 z-60 bg-black/50 data-[state=closed]:opacity-0 data-[state=open]:opacity-100",
             "data-state": if open == Some(true) { "open" } else { "closed" },
             style: if open == Some(true) { "pointer-events: auto;" } else { "pointer-events: none;" },
-            onclick: move |e| { if let Some(h) = &on_close { h.call(e); } },
+            onclick: move |e| {
+                if close_on_backdrop_click {
+                    if let Some(h) = &on_close { h.call(e); }
+                }
+            },
         }
         // Panel
         div {
             "data-name": "DialogContent",
+            role: "dialog",
+            "aria-modal": "true",
             class: "{merged}",
             id: "{target_id}",
             "data-target": "target__dialog",
@@ -177,8 +186,10 @@ pub fn DialogContent(
             }
             {children}
         }
-        // Setup script
-        script { dangerous_inner_html: "{script}" }
+        // Setup script (only for the uncontrolled trigger-driven dialog)
+        if !controlled {
+            script { dangerous_inner_html: "{script}" }
+        }
     }
 }
 

@@ -1,5 +1,5 @@
 //! Default Rust/UI (shadcn-style) theme only: one light, one dark.
-//! Token values mirror rust-ui.com (:root and .dark).
+//! Palette values feed the Rust/UI design tokens emitted by [`Palette::css_vars`].
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -48,11 +48,33 @@ pub fn migrate(index: usize) -> usize {
 }
 
 impl Palette {
+    /// Emits the Rust/UI design tokens (shadcn-style names) so both the
+    /// vendored components and the app shell share one palette.
     pub fn css_vars(&self) -> String {
         format!(
-            "--scheme:{};--bg:{};--panel:{};--card:{};--input:{};--text:{};--muted:{};--border:{};--accent:{};--accent-text:{};",
-            if self.dark { "dark" } else { "light" }, self.bg, self.panel, self.card, self.input, self.text, self.muted,
-            self.border, self.accent, self.accent_text
+            "--scheme:{scheme};\
+             --background:{bg};--foreground:{text};\
+             --card:{card};--card-foreground:{text};\
+             --popover:{panel};--popover-foreground:{text};\
+             --primary:{accent};--primary-foreground:{accent_text};\
+             --secondary:{input};--secondary-foreground:{text};\
+             --muted:{input};--muted-foreground:{muted};\
+             --accent:{input};--accent-foreground:{text};\
+             --border:{border};--input:{border};--ring:{muted};\
+             --destructive:#dc2626;--destructive-foreground:#fff;\
+             --warning:#d97706;--warning-foreground:#fff;\
+             --success:#16a34a;--success-foreground:#fff;\
+             --info:#2563eb;--info-foreground:#fff;",
+            scheme = if self.dark { "dark" } else { "light" },
+            bg = self.bg,
+            text = self.text,
+            card = self.card,
+            panel = self.panel,
+            accent = self.accent,
+            accent_text = self.accent_text,
+            input = self.input,
+            muted = self.muted,
+            border = self.border,
         )
     }
 }

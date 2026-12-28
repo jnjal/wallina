@@ -75,6 +75,8 @@ pub fn Button(
     #[props(optional)] onpointercancel: Option<EventHandler<PointerEvent>>,
     #[props(into, optional)] aria_label: Option<String>,
     #[props(into, optional)] title: Option<String>,
+    // Wallina adaptation: allow dynamic inline styles (e.g. color swatches).
+    #[props(into, optional)] style: Option<String>,
     children: Element,
 ) -> Element {
     let merged_class = tw_merge!(
@@ -92,6 +94,7 @@ pub fn Button(
                 href: "{url}",
                 "aria-label": aria_label.as_deref().unwrap_or(""),
                 title: title.as_deref().unwrap_or(""),
+                style: style.as_deref().unwrap_or(""),
                 {children}
             }
         }
@@ -104,6 +107,7 @@ pub fn Button(
                 disabled,
                 "aria-label": aria_label.as_deref().unwrap_or(""),
                 title: title.as_deref().unwrap_or(""),
+                style: style.as_deref().unwrap_or(""),
                 onclick: move |e| {
                     if let Some(handler) = &onclick {
                         handler.call(e);

@@ -6,187 +6,225 @@
 
 [فارسی](README.fa.md)
 
-![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust)
-![Dioxus](https://img.shields.io/badge/UI-Dioxus%20%2B%20Rust%2FUI-blueviolet)
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
+![Dioxus](https://img.shields.io/badge/UI-Dioxus%200.7%20%2B%20Rust%2FUI-blueviolet)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(source)-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Version](https://img.shields.io/badge/version-0.3.0-brightgreen)
 
-Wallina is a single native binary built with **Rust + Dioxus** and a **Rust/UI (shadcn-style)** component layer — no Electron, no Node, no account required. It talks directly to the Wallhaven API, caches thumbnails and previews on disk, and wraps everything in a clean minimal workspace with a sidebar, filters, an inspector dialog, settings and a light/dark Rust/UI theme. Windows and Linux (`.deb`) are supported.
-<!-- Add a screenshot here: docs/screenshot.png -->
+Wallina is a native desktop app built with **Rust + Dioxus 0.7**, using **Rust/UI** components from [rust-ui.com](https://rust-ui.com/) (vendored under `src/components/`, MIT — see `src/components/NOTICE.md`). The UI layer uses Tailwind CSS v4 and the default Rust/UI light/dark palette (dark by default). It talks directly to the Wallhaven API, caches thumbnails and previews on disk, and keeps favorites, history, downloads, saved searches, collections and settings in a local JSON store.
+
+No Electron, no Node runtime, no account required.
 
 ## Why Wallina?
 
-- **Native and light** — starts quickly, uses a fraction of the memory of a browser or Electron app, and ships as one executable.
-- **Built for wallpaper hunting** — powerful Wallhaven search, large previews, batch selection, and instant apply.
-- **Reliable downloads** — resumable, retryable, with live progress and a real download manager.
-- **Yours to customize** — default Rust/UI theme in light and dark, adjustable fit, fonts and card sizes, English and Persian with proper RTL.
-- **Minimal Rust/UI workspace** — sidebar navigation, filter chips, an inspector dialog with metadata, infinite scroll with a back-to-top button, and RTL-mirrored layout.
-- **Respects your setup** — multi-monitor support, smart rotation schedules, system tray, and an updater that asks first.
+- **Native and light** — a compiled Rust desktop binary, not a bundled browser.
+- **Built with Rust/UI** — buttons, inputs, selects, switches, cards, badges, dialogs, progress and labels come from the vendored Rust/UI component library.
+- **Built for wallpaper hunting** — Wallhaven search with filters, infinite scroll, an inspector dialog, multi-select, and one-click wallpaper setting.
+- **Reliable downloads** — streamed downloads with progress, resume via HTTP Range and automatic retries with backoff.
+- **Yours to customize** — light/dark theme, fit modes, card size, font size, grid/list layout, bilingual English/Persian UI with RTL mirroring and an embedded Vazirmatn font.
+- **Respects your setup** — multi-monitor targeting, scheduled rotation with active hours and battery pause, system tray, silent autostart, and an updater that asks before downloading.
 
 ## Feature tour
 
 ### Workspace
 
-- **Sidebar navigation** — Browse, Favorites, History, Downloaded, Collections, Local library, Settings and About
-- **Inspector dialog** — large preview (loaded lazily, thumbnail first), resolution, ratio, file size, views, favorites, colors and tags
-- **Infinite scroll** — the next page loads automatically as you scroll, with a floating **back-to-top** button
-- **About** — version, website, GitHub, release notes and the ask-first updater
+- **Sidebar navigation** — Browse, Favorites, History, Downloaded, Collections, Local library, Settings and About.
+- **RTL-aware layout** — the whole shell is mirrored when Persian is selected.
+- **Inspector dialog** — opens when you click a wallpaper tile.
+- **Infinite scroll** — the next page loads automatically near the bottom, with a floating **back-to-top** button.
+- **Toast and progress overlay** — shows download/update progress and short status messages.
+- **About** — version, website/GitHub/releases/issues links and the ask-first updater.
 
-### 🔎 Search and discovery
+### Search and discovery
 
-- Full Wallhaven query syntax: free text, tags, `+tag`, `-tag`, `@user`, `id:123`, `type:png`, `like:wallpaper-id`
-- Categories: **General / Anime / People**
-- Purity: **SFW / Sketchy / NSFW** (NSFW requires a Wallhaven API key)
-- Sorting: newest, relevance, random, views, favorites, toplist, hot — with ascending/descending order
-- Filters: toplist range, random seed, minimum or exact resolution, aspect ratio, color, and excluded tags
-- Infinite scroll with automatic pagination
-- **Grid or list view** — grid is the default; switch from the toolbar anytime, then adjust card size and the choice is saved
-- Tag suggestions from your current results and favorites
-- **Saved searches** — store the current filters under a name and reapply them in one click
-- **Offline mode** — keeps the last results on disk and falls back to them when the network is unavailable
+- Wallhaven query text, plus **excluded tags** (sent as `-tag` terms) and the full Wallhaven query syntax supported by the API (`tag`, `+tag`, `-tag`, `@user`, `id:123`, `type:png`, `like:wallpaper-id`, etc.).
+- **Categories:** General / Anime / People.
+- **Purity:** SFW / Sketchy / NSFW (NSFW requires a Wallhaven API key).
+- **Sorting:** Newest, Relevance, Random, Most views, Most favorites, Toplist, Hot; with **Descending / Ascending** order.
+- **Toplist range** when sorting by Toplist.
+- **Minimum resolution**, **aspect ratio** and **color** filters.
+- **Infinite scroll** with automatic pagination while browsing search results.
+- **Grid or list view** — toggle from the toolbar or Settings; **card size** and **font size** are adjustable and saved.
+- **Multi-select mode** — select several wallpapers and download them together in one batch.
+- **Saved searches** — saves the current filters under the search query (when the query is non-empty) and re-applies them with one click.
+- **Offline mode** — when enabled, startup restores the last saved result set instead of querying the network.
 
-### 🖼️ Inspector, preview and wallpapers
+### Inspector and wallpapers
 
-- Right-side **inspector** with a zoomable preview (`−` / `+`), image details (resolution, category, purity, views, favorites, file size) and clickable tags
-- **Fit modes** — Fill, Fit, Stretch, Center, Tile and Span; choose the one you want before applying
-- **Similar wallpapers** and **more from this color** actions
-- **Copy image link** and **open the Wallhaven page**
-- One-click **Set as wallpaper** or **Download** from the inspector, a library tile, or the top **Apply** button
-- Multi-monitor aware: detects your monitors, shows a monitor map in Displays, and lets you target a specific monitor on Windows
-### 📥 Download manager
+- Lazy full-size **preview**: the cached/full image is fetched in the background after the dialog opens, starting with the thumbnail.
+- Image details as badges: resolution, ratio, file size, views, favorites, category/purity and creation date.
+- Color swatches and tag badges.
+- Actions: **Set wallpaper**, **Download**, **Favorite / Unfavorite**, **Add to collection** (creates a local collection named “My collection” on first use), **Copy link**, **Open on Wallhaven**, **Close**.
+- **Fit modes** in Settings: Fill, Fit, Stretch, Center, Tile and Span.
+- **Multi-monitor aware:** Settings detects the primary resolution and monitor count; on Windows you can target all monitors or a specific monitor using `IDesktopWallpaper`. On Linux the fit mode and desktop environment helpers are used.
 
-- Dedicated downloads view with live progress bars and status for every item
-- **Downloaded wallpapers** section with local thumbnails for files saved in your download folder (including earlier downloads) shown as cover cards, plus one-click **Set** and open-folder actions
-- Up to **two concurrent downloads**, with the rest queued
-- **Pause, resume, cancel, retry** and **open destination folder**
-- **Automatic resume** of partial files using HTTP Range requests
-- **Retries with backoff** for timeouts, rate limits (429), and temporary server errors
-- Detects truncated downloads instead of saving broken files
-- Browser-like request headers and Wallhaven referer to avoid hotlink/bot rejections
-- Clean, validated file names and extensions (`jpg`, `png`, `webp`, etc.)
-- Batch download multiple selected wallpapers at once
-- Configurable download folder (defaults to `Pictures/Wallina`)
+### Downloads
 
-### 📚 Library and collections
+- **Download folder** configurable in Settings (defaults to `Pictures/Wallina`).
+- Single wallpaper download from a tile or the inspector; **multi-select batch download** of several selected wallpapers.
+- **Live overall progress** with a percentage and progress bar while a download is running.
+- **Resume:** retrying a download for a partially written file continues from its existing size with an HTTP `Range` request. A completed download is reused.
+- **Automatic retries with backoff** for network errors, timeouts, HTTP 408/429 and 5xx responses, unexpected HTML responses, and truncated streams (checked against `Content-Length`).
+- Browser-like request headers and a Wallhaven `Referer` for download requests.
+- Safe file names/extension derived from the wallpaper metadata (`wallhaven-<id>.<ext>`).
+- **Downloaded view** lists metadata for wallpapers downloaded through Wallina (with cached thumbnails), each with the same set/download/favorite/open actions; **Open download folder** opens the destination folder.
 
-- **Favorites** with one-click toggle
-- **History** of wallpapers you have downloaded or applied
-- **Local collections** — save the current result set as a named collection
-- **Local library scanner** — point to a folder of JPG/PNG/WebP images and set them quickly
-- **Wallhaven account check** — verify your API key and see the authenticated username
-- Browse your **Wallhaven remote collections** right inside the app
+### Favorites, history and collections
 
-### 📊 Displays
+- **Favorites** — toggle from a tile or the inspector; listed in the Favorites view.
+- **History** — wallpapers applied as desktop wallpaper, newest first (up to 200 entries).
+- **Downloaded** — metadata of wallpapers downloaded through Wallina, newest first (up to 200 entries).
+- **Local collection** — add wallpapers from the inspector; displayed in the Collections view.
+- **Remote Wallhaven collections** — fetch your account collections with an API key and load a collection's wallpapers into Browse.
+- **Local library** — enter a folder path in Library; top-level JPG/JPEG/PNG/WebP/BMP/GIF files are listed as preview cards and can be set as wallpaper.
 
-- **Display settings** — monitor count/resolution, target-monitor picker and fit modes in Settings
+### Settings
 
-### 🎨 Appearance
+Cards for:
 
-- **Rust/UI theme** — the default shadcn-style palette in light and dark (dark by default); old color-theme choices migrate to the matching light/dark mode
-- **Settings cards** — account, display & fit, auto-rotation, system and theme
-- **Adjustable font size** and **card size**
-- **Rust/UI interface** — shadcn-style buttons, inputs, cards, badges, chips and switches; layout mirrors correctly for RTL
-- **Bilingual UI** — English and Persian (فارسی) with correct RTL layout and the Vazirmatn font
+- **Wallhaven account:** API key (password field, optional; needed for NSFW and collections) and the detected username.
+- **Display & fit:** detected primary resolution and monitor count, target monitor, fit mode, list view switch, card size, font size.
+- **Auto-rotation:** enabled switch, interval in hours, source (Favorites / History / Downloaded), active hours from/to, pause on battery.
+- **System:** close to tray, silent autostart at login, offline mode, cache limit in MB (default 512).
+- **Theme:** Rust/UI Light or Dark (default Dark). Older 10-theme settings are migrated to the closest light/dark choice.
 
-### ⚙️ Automation
+### Appearance
 
-- **Auto-rotate** wallpapers on a schedule from favorites, history, or current results
-- **Active hours** — only rotate between chosen hours
-- **Pause on battery** — skip rotation while on battery power
-- System tray menu (Windows): show Wallina or quit
-- Optional **close to tray** behavior and **silent autostart** with Windows or Linux (XDG autostart, launches in the background)
+- **Rust/UI theme** — shadcn-style design tokens emitted from `src/theme.rs` so both the app shell and vendored components share one palette.
+- **Vendored Rust/UI components** — Button, Input, Label, Select, Switch, Card, Badge, Dialog, Progress and Separator are used throughout the interface (`src/components/ui/`, compiled Tailwind CSS in `assets/tailwind.css`).
+- **Bilingual UI** — English and Persian (فارسی) with proper `dir`/`rtl` layout.
+- **Embedded Vazirmatn font** — Persian text renders correctly even without a system font.
 
-### ⌨️ Keyboard
+### Automation and system integration
+
+- **Auto-rotate** wallpapers on a schedule from Favorites, History or Downloaded wallpapers.
+- **Active hours** — rotation only happens between the chosen hours.
+- **Pause on battery** — skip rotation when the system reports battery power.
+- **System tray** (Windows and Linux) — Show Wallina / Quit.
+- **Close to tray** — optional; closing the window hides it instead of quitting.
+- **Silent autostart** — `--tray` starts hidden; startup entry is written to the Windows Run key or an XDG autostart `.desktop` file on Linux.
+
+### Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
 | `1` … `5` | Switch sections: Browse, Favorites, History, Downloaded, Settings |
 | `R` | Refresh search |
-| `Enter` (in search) | Run search |
-| `Esc` | Close preview |
+| `Enter` (in the search field) | Run search |
+| `Esc` | Close the inspector dialog |
 
-### 🔐 Privacy, updates, and stability
+Shortcuts are ignored while typing in an input, except `Esc`.
 
-- Your API key is stored locally and encrypted at rest with **Windows DPAPI** on Windows
-- No telemetry, no analytics, no third-party servers — only Wallhaven and GitHub Releases for updates
-- **Safe updater**: checking for updates never closes or resets the app; a new release is downloaded only after you confirm, with live progress, and launched through the standard Windows elevation prompt
-- Your current page, last results, and layout are restored after restarting
-- Atomic config writes and a debounced background save so the UI never blocks on disk
-- Bounded disk cache for thumbnails and full previews, with a configurable size limit
-- **Background update check** shortly after launch — it only notifies; downloading still needs your command
-- Embedded **Vazirmatn** font, so Persian renders correctly even without a system font
+### Privacy, updates and stability
+
+- API key is stored locally and protected with **Windows DPAPI** on Windows.
+- No telemetry, analytics or third-party servers — only Wallhaven API requests and GitHub Releases update checks.
+- **Ask-first updater:** on startup Wallina checks GitHub Releases in the background and only shows a notification. In **About**, checking updates reports the result; if a newer release has a Windows setup `.exe`, **Download & install** downloads it with progress and launches it via the Windows elevation prompt (`runas`). No silent install.
+- **Atomic config writes** and a debounced background save so the UI never blocks on disk.
+- **Bounded disk cache** for thumbnails and full previews, with a configurable size limit; cached files are pruned at startup.
+- Saved state: favorites, history, downloaded metadata, filters, last results/total/page, saved searches, collections, rotation settings, fit mode, target monitor, theme, layout prefs, library folder and the encrypted API key.
+- **GitHub Actions CI** runs `cargo test --release` on Windows.
 
 ## Install
 
 **Current version: 0.3.0**
 
-**Windows:** download **`Wallina-0.3.0-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. It installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
+### Windows
 
-**Linux (Debian/Ubuntu):** download **`wallina_0.3.0_amd64.deb`** from the same release and install it:
+Download **`Wallina-0.3.0-setup.exe`** from the [latest GitHub Release](https://github.com/jnjal/wallina/releases/latest) and run it. The NSIS installer installs to Program Files with desktop and Start menu shortcuts and an uninstaller.
+
+### Linux (build from source)
+
+The GitHub release workflow publishes only the Windows installer. Linux builds are supported from source using the script in `packaging/linux/build-deb.sh`, which builds `wallina_0.3.0_amd64.deb` (requires `cargo`, `dpkg-deb`, and GTK3/WebKitGTK 4.1 development libraries):
 
 ```bash
+git clone https://github.com/jnjal/wallina.git
+cd wallina
+./packaging/linux/build-deb.sh
 sudo apt install ./wallina_0.3.0_amd64.deb
 ```
 
-All versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
+All published versions are on the [Releases page](https://github.com/jnjal/wallina/releases).
 
 ### Requirements
 
-- Windows 10/11 (64-bit)
+- Windows 10/11 (64-bit) for the published installer
+- Rust toolchain (and Linux desktop build dependencies) to build from source
 - Internet connection for search and downloads
 
 ## Getting started
 
-1. Install and open Wallina.
-2. Optionally add a Wallhaven API key in **Settings** (needed for NSFW and some account features).
-3. Search or use the category chips to discover wallpapers.
-4. Click a wallpaper to inspect it in the side panel, then **Set** or **Download**.
-5. Open **Settings** to set your download folder, theme, rotation schedule, and tray behavior.
+1. Install and open Wallina (or run `wallina --tray` to start hidden).
+2. Optionally add a Wallhaven API key in **Settings** (needed for NSFW and account collections).
+3. Search or use the category, purity, sorting and color filters.
+4. Click a wallpaper to open the inspector, then **Set wallpaper** or **Download**.
+5. Open **Settings** to configure the download folder, fit mode, rotation schedule, autostart and theme.
 
 ## API key
 
-NSFW content and full results need a Wallhaven API key. Get one from [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) and paste it into **Settings → Account**. The key is stored only in your local config directory and is sent nowhere except Wallhaven itself.
+Get a key from [wallhaven.cc/settings/account](https://wallhaven.cc/settings/account) and paste it into **Settings → Wallhaven account**. It is kept in the local config store (DPAPI-protected on Windows) and sent only to Wallhaven.
 
 ## How wallpaper setting works
 
-- **Windows:** `SystemParametersInfoW` for all monitors; `IDesktopWallpaper` COM interface for a specific monitor
-- **Linux:** GNOME (`gsettings`), KDE Plasma (`plasma-apply-wallpaperimage` / `qdbus`), XFCE (`xfconf-query`), with `feh`/`swaybg` fallbacks
-- **Fit modes:** Fill, Fit, Stretch, Center, Tile and Span are applied to the desktop before the wallpaper is set
-Downloads default to `Pictures/Wallina` (configurable). Favorites, history, downloaded-wallpaper metadata, filters, saved searches, collections, rotation profiles, wallpaper fit, the active wallpaper label, Settings category, layout preferences, and the encrypted API key live in your user config directory. Thumbnails and previews live in the cache directory.
+- **Windows:** `SystemParametersInfoW` for all monitors; the `IDesktopWallpaper` COM interface for a specific monitor.
+- **Linux:** GNOME (`gsettings`), KDE Plasma (`plasma-apply-wallpaperimage` / `qdbus`), XFCE (`xfconf-query`), with `feh`/`swaybg` fallbacks.
+- **Fit modes** — Fill, Fit, Stretch, Center, Tile and Span.
+
+Downloads default to `Pictures/Wallina` (configurable). The store (`store.json`) and image cache live in the user's config/cache directories. The store keeps the same on-disk shape as the Slint-era app so existing favorites, history, downloads, filters and settings survive upgrading to 0.3.0.
 
 ## Troubleshooting
 
-- **A wallpaper fails to download** — open the Downloads view and press **Retry**; partial files resume automatically. Temporary network errors and rate limits are retried with backoff.
+- **A wallpaper download fails** — click **Download** again; a partial file in the download folder is resumed with HTTP `Range`. Temporary network errors and rate limits are retried automatically with backoff.
 - **NSFW results are empty** — add a valid Wallhaven API key in Settings.
-- **App closed to tray instead of quitting** — use the tray menu **Quit**, or disable *Close to tray* in Settings.
+- **App closed to tray instead of quitting** — use the tray menu **Quit**, or turn off *Close to tray* in Settings.
+- **Auto-rotation does not run** — check the enabled switch, the source list is not empty, the current time is inside the active hours, and *Pause on battery* is off if running on battery.
+- **Window does not appear on launch** — Wallina may have been started with `--tray` (silent autostart) or closed to tray; use the tray icon's **Show Wallina**.
+
 ## For developers
 
 ```bash
 git clone https://github.com/jnjal/wallina.git
 cd wallina
 cargo test
+cargo test --release
 cargo build --release
 ```
 
-The Windows installer is an NSIS script at `installer/wallina.nsi`:
+`src/` contains the Rust backend (Wallhaven API, filters, storage, updater, Windows/Linux wallpaper helpers) and `src/main.rs` contains the Dioxus + Rust/UI interface.
+
+### Windows installer
+
+The installer script is `installer/wallina.nsi`:
 
 ```bat
-makensis /DVERSION=0.3.0 installer\wallina.nsi
+makensis /DVERSION=0.3.0 /DEXE=..\target\release\wallina.exe installer\wallina.nsi
 ```
 
-It produces `Wallina-0.3.0-setup.exe` in the `installer/` folder. The Linux package is built with `packaging/linux/build-deb.sh` and produces `wallina_0.3.0_amd64.deb`.
+It writes `Wallina-0.3.0-setup.exe` into the `installer/` folder.
 
-Releases are built and tested on GitHub Actions (`.github/workflows/build-windows.yml`). Manually dispatch the workflow with a `version` input; it updates the Cargo version, runs `cargo test --release` and `cargo build --release`, builds the NSIS installer, and publishes a GitHub Release with a `v<version>` tag.
+### CI and releases
+
+- `.github/workflows/ci.yml` runs `cargo test --release` on every push and pull request (Windows).
+- `.github/workflows/build-windows.yml` is dispatched manually with a `version` input: it stamps the Cargo version, runs `cargo test --release` and `cargo build --release`, builds the NSIS installer and publishes a GitHub Release tagged `v<version>` with `Wallina-<version>-setup.exe`. Linux packaging is not part of this workflow.
 
 ### Project layout
 
-- `src/` — Rust backend: Wallhaven API, filters, storage, updater, Windows/Linux wallpaper helpers, i18n
-- `src/main.rs` — Dioxus + Rust/UI interface: sidebar, filters, inspector, settings and themes
-- `packaging/linux/` — `.deb` packaging for Debian/Ubuntu
-- `assets/` — icon and Vazirmatn font (base64 sources materialized at build time)
+- `src/` — Rust modules: API, filters, storage, updater, secret helper, theme, wallpaper helpers
+- `src/main.rs` — Dioxus + Rust/UI application UI and actions
+- `src/components/` — vendored Rust/UI registry components (`ui/`, `hooks/`) and `NOTICE.md`
+- `src/theme.rs` — Rust/UI light/dark palettes and design-token emission
+- `assets/` — `style.css` shell styles, `tailwind-input.css` + compiled `tailwind.css`, icon, embedded Vazirmatn font
+- `packaging/linux/` — `.deb` packaging script and desktop entry
 - `installer/` — NSIS installer script
-- `.github/workflows/` — Windows build, test, and release pipeline
+- `.github/workflows/` — CI test and Windows build/release pipelines
+
+To regenerate the component CSS after changing classes in Rust sources:
+
+```bash
+npm install --no-save tailwindcss @tailwindcss/cli tw-animate-css
+npx @tailwindcss/cli -i assets/tailwind-input.css -o assets/tailwind.css
+```
 
 ## License
 

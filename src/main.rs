@@ -1,7 +1,7 @@
 //! Wallina 0.3.0 — Dioxus + Rust/UI (shadcn-style) rewrite.
-//! All 0.2.6 features preserved: Wallhaven search/filters, favorites,
-//! history, downloaded section, collections, local library, per-monitor
-//! set + fit modes, auto-rotation, tray + silent autostart, light/dark Rust/UI theme,
+//! Wallhaven search/filters, favorites, history, downloaded view, local and
+//! remote collections, local library, per-monitor set + fit modes,
+//! auto-rotation, tray + silent autostart, light/dark Rust/UI theme,
 //! fa/en + RTL, ask-first updates, NSIS installer (see installer/).
 
 mod api;
@@ -18,11 +18,12 @@ use dioxus::prelude::*;
 use std::collections::HashSet;
 use storage::Store;
 // Real Rust/UI registry components (vendored, see src/components/NOTICE.md)
-use components::ui::badge::Badge;
+use components::ui::badge::{Badge, BadgeVariant};
 use components::ui::button::{Button, ButtonSize, ButtonVariant};
 use components::ui::card::{Card, CardContent, CardHeader, CardTitle};
 use components::ui::dialog::{Dialog, DialogContent};
-use components::ui::input::Input;
+use components::ui::input::{Input, InputType};
+use components::ui::label::Label;
 use components::ui::progress::Progress;
 use components::ui::select::{Select, SelectContent, SelectGroup, SelectOption, SelectTrigger, SelectValue};
 use components::ui::separator::Separator;
@@ -173,6 +174,27 @@ const SCROLL_JS: &str = r#"
   attach();
   setInterval(attach, 1500);
 })();
+await new Promise(() => {});
+"#;
+
+/// Global keyboard shortcuts kept outside form fields so typing in inputs
+/// never switches views or triggers a search.
+const SHORTCUTS_JS: &str = r#"
+(function () {
+  function isEditable() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { dioxus.send('Esc'); return; }
+    if (isEditable() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === 'r' || e.key === 'R') { dioxus.send('R'); }
+    else if (e.key >= '1' && e.key <= '5') { dioxus.send(e.key); }
+  });
+})();
+await new Promise(() => {});
 "#;
 
 fn t<'a>(fa: bool, fa_s: &'a str, en_s: &'a str) -> &'a str { if fa { fa_s } else { en_s } }
@@ -188,6 +210,9 @@ fn open_url(url: &str) {
 
 #[derive(Clone, Copy, PartialEq)]
 enum View { Browse, Favorites, History, Downloads, Collections, Library, Settings, About }
+
+enum DlMsg { Progress(u64, u64), Done(Result<(), String>) }
+enum UpdateMsg { Progress(u64, u64), Done(Result<std::path::PathBuf, String>) }
 
 #[component]
 fn App() -> Element {
@@ -276,6 +301,37 @@ fn App() -> Element {
         }
     });
 
+    // Keyboard shortcuts (1–5 sections, R refresh, Esc close inspector).
+    use_future(move || async move {
+        let mut eval = dioxus::document::eval(SHORTCUTS_JS);
+        while let Ok(msg) = eval.recv::<String>().await {
+            match msg.as_str() {
+                "Esc" => inspector.set(None),
+                "R" => {
+                    if view() != View::Browse { view.set(View::Browse); }
+                    do_search(store, results, total, last_page, loading, toast, false);
+                }
+                "1" => view.set(View::Browse),
+                "2" => view.set(View::Favorites),
+                "3" => view.set(View::History),
+                "4" => view.set(View::Downloads),
+                "5" => view.set(View::Settings),
+                _ => {}
+            }
+        }
+    });
+
+    // Auto-dismiss toasts after a few seconds.
+    use_effect(move || {
+        let msg = toast.read().clone();
+        if !msg.is_empty() {
+            spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+                if toast.peek().as_str() == msg { toast.set(String::new()); }
+            });
+        }
+    });
+
     let nav: [(View, &str, &str); 8] = [
         (View::Browse, "جست‌وجو", "Browse"),
         (View::Favorites, "علاقه‌مندی‌ها", "Favorites"),
@@ -293,24 +349,12 @@ fn App() -> Element {
             class: if palette.dark { "app dark" } else { "app" },
             dir: if fa { "rtl" } else { "ltr" },
             style: "{vars}",
-            tabindex: "0",
-            onkeydown: move |e| {
-                match e.key().to_string().as_str() {
-                    "Escape" => inspector.set(None),
-                    "r" | "R" => do_search(store, results, total, last_page, loading, toast, false),
-                    "1" => view.set(View::Browse),
-                    "2" => view.set(View::Favorites),
-                    "3" => view.set(View::History),
-                    "4" => view.set(View::Downloads),
-                    "5" => view.set(View::Settings),
-                    _ => {}
-                }
-            },
             aside { class: "sidebar",
                 div { class: "logo", "Wall", span { "ina" } }
                 for (v, fa_label, en_label) in nav {
-                    button {
-                        class: if view() == v { "nav-item active" } else { "nav-item" },
+                    Button {
+                        variant: if view() == v { ButtonVariant::Default } else { ButtonVariant::Ghost },
+                        class: "w-full justify-start gap-2.5",
                         onclick: move |_| view.set(v),
                         {match v {
                             View::Browse => rsx! { icons::Search { class: "size-4" } },
@@ -356,7 +400,14 @@ fn App() -> Element {
                         }}
                     }
                     if view() == View::Browse {
-                        Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{total()} " {t(fa, "نتیجه", "results")} }
+                        Badge { variant: BadgeVariant::Secondary, "{total()} " {t(fa, "نتیجه", "results")} }
+                        Button {
+                            variant: if store.read().list_mode { ButtonVariant::Default } else { ButtonVariant::Secondary },
+                            size: ButtonSize::Sm,
+                            onclick: move |_| store.with_mut(|s| { s.list_mode = !s.list_mode; s.save_async(); }),
+                            icons::LayoutGrid { class: "size-4" }
+                            {t(fa, "لیست / گرید", "List / grid")}
+                        }
                         Button {
                             variant: ButtonVariant::Secondary, size: ButtonSize::Sm,
                             onclick: move |_| {
@@ -543,30 +594,49 @@ fn download_action(
         let w2 = w.clone();
         let dest = dir.join(wallpaper::file_name(&w2));
         let url = w2.path.clone();
-        let res = tokio::task::spawn_blocking(move || {
-            use std::sync::atomic::AtomicBool;
-            use std::sync::Arc;
-            if dest.exists() { return Ok::<_, String>(dest); }
-            let pause = Arc::new(AtomicBool::new(false));
-            let cancel = Arc::new(AtomicBool::new(false));
-            let initial = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
-            let mut out: Option<Result<(), String>> = None;
-            api::stream_download(&url, &dest, initial, pause, cancel, |ev| match ev {
-                api::DlEvent::Done => out = Some(Ok(())),
-                api::DlEvent::Failed(e) => out = Some(Err(e)),
-                api::DlEvent::Canceled => out = Some(Err("canceled".into())),
-                _ => {}
-            });
-            out.unwrap_or_else(|| Err("download failed".into())).map(|_| dest)
-        }).await;
+        let (tx, rx) = std::sync::mpsc::channel::<DlMsg>();
+        std::thread::spawn(move || {
+            let result = (|| -> Result<(), String> {
+                use std::sync::atomic::AtomicBool;
+                use std::sync::Arc;
+                let initial = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+                if initial > 0 { return Ok(()); }
+                let pause = Arc::new(AtomicBool::new(false));
+                let cancel = Arc::new(AtomicBool::new(false));
+                let tx_progress = tx.clone();
+                let mut out: Option<Result<(), String>> = None;
+                api::stream_download(&url, &dest, initial, pause, cancel, |ev| match ev {
+                    api::DlEvent::Progress(done, total) => {
+                        let _ = tx_progress.send(DlMsg::Progress(done, total));
+                    }
+                    api::DlEvent::Done => out = Some(Ok(())),
+                    api::DlEvent::Failed(e) => out = Some(Err(e)),
+                    api::DlEvent::Canceled => out = Some(Err("canceled".into())),
+                    api::DlEvent::Paused(_) => out = Some(Err("paused".into())),
+                });
+                out.unwrap_or_else(|| Err("download failed".into()))
+            })();
+            let _ = tx.send(DlMsg::Done(result));
+        });
+        let mut final_res = None;
+        while final_res.is_none() {
+            while let Ok(msg) = rx.try_recv() {
+                match msg {
+                    DlMsg::Progress(done, total) => progress.set(Some((done, total))),
+                    DlMsg::Done(res) => final_res = Some(res),
+                }
+            }
+            if final_res.is_none() {
+                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            }
+        }
         progress.set(None);
-        match res {
-            Ok(Ok(_)) => {
+        match final_res.unwrap() {
+            Ok(()) => {
                 store.with_mut(|s| { s.push_downloaded(&w); s.save_async(); });
                 toast.set(t(fa, "دانلود شد", "Downloaded").into());
             }
-            Ok(Err(e)) => toast.set(e),
-            Err(e) => toast.set(e.to_string()),
+            Err(e) => toast.set(e),
         }
     });
 }
@@ -627,7 +697,30 @@ fn FiltersBar(
 ) -> Element {
     let fa = store.read().language == "fa";
     let f = store.read().filters.clone();
-    let search = move |_| do_search(store, results, total, last_page, loading, toast, false);
+    let search = move |_: MouseEvent| do_search(store, results, total, last_page, loading, toast, false);
+    let sort_label = filters::SORTINGS.iter()
+        .find(|(v, _, _)| *v == f.sorting)
+        .map(|(_, fa_l, en_l)| t(fa, fa_l, en_l).to_string())
+        .unwrap_or_else(|| f.sorting.clone());
+    let range_label = filters::TOP_RANGES.iter()
+        .find(|(v, _, _)| *v == f.top_range)
+        .map(|(_, fa_l, en_l)| t(fa, fa_l, en_l).to_string())
+        .unwrap_or_else(|| f.top_range.clone());
+    let atleast_label = if f.atleast.is_empty() {
+        t(fa, "هر اندازه", "Any").to_string()
+    } else {
+        f.atleast.clone()
+    };
+    let ratio_label = if f.ratios.is_empty() {
+        t(fa, "همه", "All").to_string()
+    } else {
+        f.ratios.clone()
+    };
+    let order_label = if f.order == "asc" {
+        t(fa, "صعودی", "Ascending").to_string()
+    } else {
+        t(fa, "نزولی", "Descending").to_string()
+    };
     rsx! {
         div { class: "filters",
             div { class: "field grow",
@@ -636,7 +729,7 @@ fn FiltersBar(
                         do_search(store, results, total, last_page, loading, toast, false);
                     }
                 },
-                span { class: "label", {t(fa, "جست‌وجو", "Search")} }
+                Label { {t(fa, "جست‌وجو", "Search")} }
                 Input {
                     value: f.query.clone(),
                     placeholder: t(fa, "مثلاً: nature mountain", "e.g. nature mountain"),
@@ -644,14 +737,14 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "حذف تگ", "Exclude tags")} }
+                Label { {t(fa, "حذف تگ", "Exclude tags")} }
                 Input {
                     value: f.exclude_tags.clone(), placeholder: "dog, bird",
                     oninput: move |e: FormEvent| store.with_mut(|s| s.filters.exclude_tags = e.value()),
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "دسته‌ها", "Categories")} }
+                Label { {t(fa, "دسته‌ها", "Categories")} }
                 div { class: "chips",
                     for (label, on, key) in [
                         (t(fa, "عمومی", "General"), f.general, "general"),
@@ -672,7 +765,7 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", "Purity" }
+                Label { {t(fa, "سطح محتوا", "Purity")} }
                 div { class: "chips",
                     for (label, on, key) in [
                         ("SFW", f.sfw, "sfw"), ("Sketchy", f.sketchy, "sketchy"), ("NSFW", f.nsfw, "nsfw"),
@@ -691,14 +784,15 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "مرتب‌سازی", "Sorting")} }
+                Label { {t(fa, "مرتب‌سازی", "Sorting")} }
                 Select {
+                    key: "{sort_label}",
                     class: "w-[150px]",
-                    default_value: filters::SORTINGS.iter().find(|(v,_,_)| *v==f.sorting).map(|(_,fa_l,en_l)| t(fa,fa_l,en_l).to_string()).unwrap_or_else(|| f.sorting.clone()),
+                    default_value: "{sort_label}",
                     on_change: move |v: Option<String>| {
                         if let Some(label) = v {
                             let raw = filters::SORTINGS.iter()
-                                .find(|(_, fa_l, en_l)| t(fa, fa_l, en_l) == label)
+                                .find(|(_, fa_l, en_l)| label.as_str() == t(fa, fa_l, en_l))
                                 .map(|(val, _, _)| (*val).to_string())
                                 .unwrap_or(label);
                             store.with_mut(|s| { s.filters.sorting = raw; s.save_async(); });
@@ -714,15 +808,37 @@ fn FiltersBar(
                     }
                 }
             }
+            div { class: "field",
+                Label { {t(fa, "ترتیب", "Order")} }
+                Select {
+                    key: "{order_label}",
+                    class: "w-[125px]",
+                    default_value: "{order_label}",
+                    on_change: move |v: Option<String>| {
+                        if let Some(label) = v {
+                            let raw = if label == t(fa, "صعودی", "Ascending") { "asc" } else { "desc" };
+                            store.with_mut(|s| { s.filters.order = raw.to_string(); s.save_async(); });
+                        }
+                    },
+                    SelectTrigger { SelectValue { placeholder: t(fa, "ترتیب", "Order") } }
+                    SelectContent {
+                        SelectGroup {
+                            SelectOption { value: t(fa, "نزولی", "Descending").to_string(), {t(fa, "نزولی", "Descending")} }
+                            SelectOption { value: t(fa, "صعودی", "Ascending").to_string(), {t(fa, "صعودی", "Ascending")} }
+                        }
+                    }
+                }
+            }
             if f.sorting == "toplist" {
                 div { class: "field",
-                    span { class: "label", {t(fa, "بازه برترین‌ها", "Top range")} }
+                    Label { {t(fa, "بازه برترین‌ها", "Top range")} }
                     Select {
-                        default_value: filters::TOP_RANGES.iter().find(|(v,_,_)| *v==f.top_range).map(|(_,fa_l,en_l)| t(fa,fa_l,en_l).to_string()).unwrap_or_else(|| f.top_range.clone()),
+                        key: "{range_label}",
+                        default_value: "{range_label}",
                         on_change: move |v: Option<String>| {
                             if let Some(label) = v {
                                 let raw = filters::TOP_RANGES.iter()
-                                    .find(|(_, fa_l, en_l)| t(fa, fa_l, en_l) == label)
+                                    .find(|(_, fa_l, en_l)| label.as_str() == t(fa, fa_l, en_l))
                                     .map(|(val, _, _)| (*val).to_string())
                                     .unwrap_or(label);
                                 store.with_mut(|s| { s.filters.top_range = raw; s.save_async(); });
@@ -740,10 +856,11 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "حداقل رزولوشن", "At least")} }
+                Label { {t(fa, "حداقل رزولوشن", "At least")} }
                 Select {
-                    class: "w-[130px]",
-                    default_value: if f.atleast.is_empty() { t(fa,"هر اندازه","Any").to_string() } else { f.atleast.clone() },
+                    key: "{atleast_label}",
+                    class: "w-[135px]",
+                    default_value: "{atleast_label}",
                     on_change: move |v: Option<String>| {
                         if let Some(label) = v {
                             let raw = if label == t(fa, "هر اندازه", "Any") { String::new() } else { label };
@@ -764,10 +881,11 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "نسبت تصویر", "Ratio")} }
+                Label { {t(fa, "نسبت تصویر", "Ratio")} }
                 Select {
-                    class: "w-[130px]",
-                    default_value: if f.ratios.is_empty() { t(fa,"همه","All").to_string() } else { f.ratios.clone() },
+                    key: "{ratio_label}",
+                    class: "w-[120px]",
+                    default_value: "{ratio_label}",
                     on_change: move |v: Option<String>| {
                         if let Some(label) = v {
                             let raw = if label == t(fa, "همه", "All") { String::new() } else { label };
@@ -788,14 +906,16 @@ fn FiltersBar(
                 }
             }
             div { class: "field",
-                span { class: "label", {t(fa, "رنگ", "Color")} }
+                Label { {t(fa, "رنگ", "Color")} }
                 div { class: "swatches",
                     for c in filters::COLORS {
-                        button {
-                            class: if f.color == *c { "swatch on" } else { "swatch" },
+                        Button {
+                            variant: if f.color == *c { ButtonVariant::Default } else { ButtonVariant::Outline },
+                            size: ButtonSize::IconSm,
+                            class: "size-6 rounded-md border-2 p-0",
+                            title: if c.is_empty() { t(fa, "هر رنگ", "Any color").to_string() } else { format!("#{c}") },
                             style: if c.is_empty() { "background:linear-gradient(45deg,#f00,#0f0,#00f)".to_string() }
                                    else { format!("background:#{c}") },
-                            title: "{c}",
                             onclick: move |_| store.with_mut(|s| s.filters.color = c.to_string()),
                         }
                     }
@@ -821,7 +941,7 @@ fn FiltersBar(
             }
             if !store.read().saved_searches.is_empty() {
                 div { class: "field",
-                    span { class: "label", {t(fa, "جست‌وجوهای ذخیره‌شده", "Saved searches")} }
+                    Label { {t(fa, "جست‌وجوهای ذخیره‌شده", "Saved searches")} }
                     div { class: "chips",
                         for saved in store.read().saved_searches.clone() {
                             Button {
@@ -868,6 +988,7 @@ fn WallpaperGrid(
                     let id_sel = w.id.clone();
                     rsx! {
                         div {
+                            key: "{w.id}",
                             class: if is_sel { "tile selected" } else { "tile" },
                             onclick: move |_| {
                                 if select_mode {
@@ -880,31 +1001,39 @@ fn WallpaperGrid(
                             },
                             Thumb { id: w.id.clone(), url: w.thumbs.large.clone() }
                             div { class: "actions",
-                                button {
-                                    class: "icon-btn", title: t(fa, "ست‌کردن", "Set"),
+                                Button {
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::IconSm,
+                                    class: "size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
+                                    title: t(fa, "ست‌کردن", "Set"),
                                     onclick: move |e| { e.stop_propagation(); set_wallpaper_action(store, w_set.clone(), toast, progress); },
                                     icons::Monitor { class: "size-4" }
                                 }
-                                button {
-                                    class: "icon-btn", title: t(fa, "دانلود", "Download"),
+                                Button {
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::IconSm,
+                                    class: "size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
+                                    title: t(fa, "دانلود", "Download"),
                                     onclick: move |e| { e.stop_propagation(); download_action(store, w_dl.clone(), toast, progress); },
                                     icons::Download { class: "size-4" }
                                 }
-                                button {
-                                    class: if is_fav { "icon-btn fav" } else { "icon-btn" },
+                                Button {
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::IconSm,
+                                    class: "relative size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
                                     title: t(fa, "علاقه‌مندی", "Favorite"),
                                     onclick: move |e| {
                                         e.stop_propagation();
                                         store.with_mut(|s| { s.toggle_favorite(&w_fav); s.save_async(); });
                                     },
-                                    icons::Heart { class: if is_fav { "size-4 fill-current" } else { "size-4" } }
+                                    icons::Heart { class: if is_fav { "size-4 fill-current text-rose-400" } else { "size-4" } }
                                 }
                             }
                             div { class: "meta",
                                 b { "{w.resolution}" }
                                 span { class: "meta-item", icons::Eye { class: "size-3.5" } " {w.views}" }
                                 span { class: "meta-item", icons::Heart { class: "size-3.5" } " {w.favorites}" }
-                                Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{w.purity}" }
+                                Badge { variant: BadgeVariant::Secondary, "{w.purity}" }
                             }
                         }
                     }
@@ -996,13 +1125,13 @@ fn Inspector(
                 class: "dialog-panel",
                 img { class: "preview", src: "{preview_src}", loading: "lazy", decoding: "async", alt: "{w.id}" }
                 div { class: "row",
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{w.resolution}" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{w.ratio}" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{size_mb:.1} MB" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, icons::Eye { class: "size-3.5" } " {w.views}" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, icons::Heart { class: "size-3.5" } " {w.favorites}" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{w.category} · {w.purity}" }
-                    Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{w.created_at}" }
+                    Badge { variant: BadgeVariant::Secondary, "{w.resolution}" }
+                    Badge { variant: BadgeVariant::Secondary, "{w.ratio}" }
+                    Badge { variant: BadgeVariant::Secondary, "{size_mb:.1} MB" }
+                    Badge { variant: BadgeVariant::Secondary, icons::Eye { class: "size-3.5" } " {w.views}" }
+                    Badge { variant: BadgeVariant::Secondary, icons::Heart { class: "size-3.5" } " {w.favorites}" }
+                    Badge { variant: BadgeVariant::Secondary, "{w.category} · {w.purity}" }
+                    Badge { variant: BadgeVariant::Secondary, "{w.created_at}" }
                 }
                 if !w.colors.is_empty() {
                     div { class: "colors",
@@ -1014,7 +1143,7 @@ fn Inspector(
                 if !w.tags.is_empty() {
                     div { class: "tags",
                         for tag in w.tags.clone() {
-                            Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{tag.name}" }
+                            Badge { variant: BadgeVariant::Secondary, "{tag.name}" }
                         }
                     }
                 }
@@ -1098,7 +1227,7 @@ fn DownloadsView(
                 icons::FolderOpen { class: "size-4" }
                 {t(fa, "باز کردن پوشه دانلود", "Open download folder")}
             }
-            Badge { variant: components::ui::badge::BadgeVariant::Secondary, "{dir_label}" }
+            Badge { variant: BadgeVariant::Secondary, "{dir_label}" }
         }
         WallpaperGrid {
             items: store.read().downloaded.clone(), store, inspector, toast, progress,
@@ -1216,29 +1345,35 @@ fn LibraryView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element {
         .collect();
     rsx! {
         div { class: "settings",
-            div { class: "filters",
-                div { class: "field grow",
-                    span { class: "label", {t(fa, "پوشه کتابخانه محلی", "Local library folder")} }
-                    input {
-                        class: "input", value: "{dir}",
+            Card { class: "col-span-full", CardHeader { CardTitle { {t(fa, "کتابخانه محلی", "Local library")} } } CardContent {
+                div { class: "field", style: "display:flex;flex-direction:column;gap:6px",
+                    Label { {t(fa, "پوشه کتابخانه محلی", "Local library folder")} }
+                    Input {
+                        value: "{dir}",
                         placeholder: "C:\\Pictures\\Wallpapers",
-                        oninput: move |e| store.with_mut(|s| { s.library_dir = e.value(); s.save_async(); }),
+                        oninput: move |e: FormEvent| store.with_mut(|s| { s.library_dir = e.value(); s.save_async(); }),
                     }
                 }
             }
+            }
             if entries.is_empty() {
-                div { class: "empty", {t(fa, "عکسی در این پوشه پیدا نشد.", "No images found in this folder.")} }
+                div { class: "empty", style: "grid-column:1/-1",
+                    {t(fa, "عکسی در این پوشه پیدا نشد؛ یک پوشه شامل JPG/PNG/WebP/BMP/GIF انتخاب کن.", "No images found in this folder; choose a folder with JPG/PNG/WebP/BMP/GIF files.")}
+                }
             } else {
-                div { class: "grid",
+                div { class: "grid", style: "grid-column:1/-1",
                     for (path, name, src) in entries {
                         {
                             let p_set = path;
                             rsx! {
                                 div { class: "tile",
-                                    img { loading: "lazy", decoding: "async", src: "{src}" }
+                                    key: "{p_set}",
+                                    img { loading: "lazy", decoding: "async", src: "{src}", alt: "{name}" }
                                     div { class: "actions",
-                                        button {
-                                            class: "icon-btn",
+                                        Button {
+                                            variant: ButtonVariant::Secondary,
+                                            size: ButtonSize::IconSm,
+                                            class: "size-8 rounded-lg bg-black/60 text-white hover:bg-black/80 hover:text-white",
                                             title: t(fa, "ست‌کردن", "Set"),
                                             onclick: move |_| {
                                                 let monitor = store.read().target_monitor;
@@ -1269,14 +1404,44 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
     let fa = store.read().language == "fa";
     let s = store.read().clone();
     let (mw, mh, monitors) = wallpaper::monitor_info();
+    let monitor_label = if s.target_monitor < 0 {
+        t(fa, "همه مانیتورها", "All monitors").to_string()
+    } else {
+        format!("{} {}", t(fa, "مانیتور", "Monitor"), s.target_monitor + 1)
+    };
+    let fits: [(i32, &str, &str); 6] = [
+        (0, "پر کردن", "Fill"), (1, "جا دادن", "Fit"), (2, "کشیدن", "Stretch"),
+        (3, "وسط", "Center"), (4, "کاشی", "Tile"), (5, "سراسری", "Span"),
+    ];
+    let fit_label = fits.iter()
+        .find(|(i, _, _)| *i == s.wallpaper_style)
+        .map(|(_, fa_l, en_l)| t(fa, fa_l, en_l).to_string())
+        .unwrap_or_else(|| t(fa, "پر کردن", "Fill").to_string());
+    let cards: [(i32, &str, &str); 3] = [
+        (0, "کوچک", "Small"), (1, "متوسط", "Medium"), (2, "بزرگ", "Large"),
+    ];
+    let card_label = cards.iter()
+        .find(|(i, _, _)| *i == s.card_size)
+        .map(|(_, fa_l, en_l)| t(fa, fa_l, en_l).to_string())
+        .unwrap_or_else(|| t(fa, "متوسط", "Medium").to_string());
+    let sources: [(&str, &str, &str); 3] = [
+        ("favorites", "علاقه‌مندی‌ها", "Favorites"),
+        ("history", "تاریخچه", "History"),
+        ("downloaded", "دانلودشده‌ها", "Downloaded"),
+    ];
+    let source_label = sources.iter()
+        .find(|(v, _, _)| *v == s.rotation_source)
+        .map(|(_, fa_l, en_l)| t(fa, fa_l, en_l).to_string())
+        .unwrap_or_else(|| t(fa, "علاقه‌مندی‌ها", "Favorites").to_string());
     rsx! {
         div { class: "settings",
             Card { CardHeader { CardTitle { {t(fa, "حساب وال‌هیون", "Wallhaven account")} } } CardContent {
                 div { class: "field", style: "display:flex;flex-direction:column;gap:6px",
-                    span { class: "label", {t(fa, "کلید API (اختیاری؛ برای NSFW و کالکشن‌ها)", "API key (optional; NSFW & collections)")} }
-                    input {
-                        class: "input", r#type: "password", value: "{s.api_key}",
-                        oninput: move |e| store.with_mut(|st| { st.api_key = e.value(); st.save_async(); }),
+                    Label { {t(fa, "کلید API (اختیاری؛ برای NSFW و کالکشن‌ها)", "API key (optional; NSFW & collections)")} }
+                    Input {
+                        r#type: InputType::Password,
+                        value: "{s.api_key}",
+                        oninput: move |e: FormEvent| store.with_mut(|st| { st.api_key = e.value(); st.save_async(); }),
                     }
                 }
                 if !s.username.is_empty() {
@@ -1284,10 +1449,10 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
                 }
                 Separator { class: "my-4" }
                 div { class: "field", style: "display:flex;flex-direction:column;gap:6px",
-                    span { class: "label", {t(fa, "پوشه دانلود (خالی = Pictures/Wallina)", "Download folder (empty = Pictures/Wallina)")} }
-                    input {
-                        class: "input", value: "{s.download_dir}",
-                        oninput: move |e| store.with_mut(|st| { st.download_dir = e.value(); st.save_async(); }),
+                    Label { {t(fa, "پوشه دانلود (خالی = Pictures/Wallina)", "Download folder (empty = Pictures/Wallina)")} }
+                    Input {
+                        value: "{s.download_dir}",
+                        oninput: move |e: FormEvent| store.with_mut(|st| { st.download_dir = e.value(); st.save_async(); }),
                     }
                 }
             }
@@ -1295,125 +1460,196 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
             Card { CardHeader { CardTitle { {t(fa, "نمایشگر و حالت والپیپر", "Display & fit mode")} } } CardContent {
                 p { class: "label", {format!("{mw}×{mh} · {monitors} {}", t(fa, "مانیتور", "monitor(s)"))} }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "مانیتور هدف", "Target monitor")} }
-                    select {
-                        class: "select", value: "{s.target_monitor}",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.target_monitor = e.value().parse().unwrap_or(-1);
-                            st.save_async();
-                        }),
-                        option { value: "-1", {t(fa, "همه مانیتورها", "All monitors")} }
-                        for i in 0..monitors {
-                            option { value: "{i}", {format!("{} {}", t(fa, "مانیتور", "Monitor"), i + 1)} }
+                    Label { {t(fa, "مانیتور هدف", "Target monitor")} }
+                    Select {
+                        key: "{monitor_label}",
+                        class: "w-[170px]",
+                        default_value: "{monitor_label}",
+                        on_change: move |v: Option<String>| {
+                            if let Some(label) = v {
+                                let index = if label == t(fa, "همه مانیتورها", "All monitors") {
+                                    -1
+                                } else {
+                                    label.split_whitespace().last()
+                                        .and_then(|n| n.parse::<i32>().ok())
+                                        .map(|n| n - 1)
+                                        .unwrap_or(-1)
+                                };
+                                store.with_mut(|st| { st.target_monitor = index; st.save_async(); });
+                            }
+                        },
+                        SelectTrigger { SelectValue { placeholder: t(fa, "مانیتور هدف", "Target monitor") } }
+                        SelectContent {
+                            SelectGroup {
+                                SelectOption { value: t(fa, "همه مانیتورها", "All monitors").to_string(), {t(fa, "همه مانیتورها", "All monitors")} }
+                                for i in 0..monitors {
+                                    SelectOption {
+                                        value: format!("{} {}", t(fa, "مانیتور", "Monitor"), i + 1),
+                                        {format!("{} {}", t(fa, "مانیتور", "Monitor"), i + 1)}
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "حالت جاگیری", "Fit mode")} }
-                    select {
-                        class: "select", value: "{s.wallpaper_style}",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.wallpaper_style = e.value().parse().unwrap_or(0);
-                            st.save_async();
-                        }),
-                        for (i, fa_l, en_l) in [
-                            (0, "پر کردن", "Fill"), (1, "جا دادن", "Fit"), (2, "کشیدن", "Stretch"),
-                            (3, "وسط", "Center"), (4, "کاشی", "Tile"), (5, "سراسری", "Span"),
-                        ] {
-                            option { value: "{i}", {t(fa, fa_l, en_l)} }
+                    Label { {t(fa, "حالت جاگیری", "Fit mode")} }
+                    Select {
+                        key: "{fit_label}",
+                        class: "w-[140px]",
+                        default_value: "{fit_label}",
+                        on_change: move |v: Option<String>| {
+                            if let Some(label) = v {
+                                let raw = fits.iter()
+                                    .find(|(_, fa_l, en_l)| label.as_str() == t(fa, fa_l, en_l))
+                                    .map(|(i, _, _)| *i)
+                                    .unwrap_or(0);
+                                store.with_mut(|st| { st.wallpaper_style = raw; st.save_async(); });
+                            }
+                        },
+                        SelectTrigger { SelectValue { placeholder: t(fa, "حالت جاگیری", "Fit mode") } }
+                        SelectContent {
+                            SelectGroup {
+                                for (_, fa_l, en_l) in fits {
+                                    SelectOption { value: t(fa, fa_l, en_l).to_string(), {t(fa, fa_l, en_l)} }
+                                }
+                            }
                         }
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "نمایش لیستی", "List view")} }
+                    Label { {t(fa, "نمایش لیستی", "List view")} }
                     Switch { checked: s.list_mode, on_checked: move |on: bool| store.with_mut(|st| { st.list_mode = on; st.save_async(); }) }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "اندازه کارت", "Card size")} }
-                    select {
-                        class: "select", value: "{s.card_size}",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.card_size = e.value().parse().unwrap_or(1);
-                            st.save_async();
-                        }),
-                        option { value: "0", {t(fa, "کوچک", "Small")} }
-                        option { value: "1", {t(fa, "متوسط", "Medium")} }
-                        option { value: "2", {t(fa, "بزرگ", "Large")} }
+                    Label { {t(fa, "اندازه کارت", "Card size")} }
+                    Select {
+                        key: "{card_label}",
+                        class: "w-[120px]",
+                        default_value: "{card_label}",
+                        on_change: move |v: Option<String>| {
+                            if let Some(label) = v {
+                                let raw = cards.iter()
+                                    .find(|(_, fa_l, en_l)| label.as_str() == t(fa, fa_l, en_l))
+                                    .map(|(i, _, _)| *i)
+                                    .unwrap_or(1);
+                                store.with_mut(|st| { st.card_size = raw; st.save_async(); });
+                            }
+                        },
+                        SelectTrigger { SelectValue { placeholder: t(fa, "اندازه کارت", "Card size") } }
+                        SelectContent {
+                            SelectGroup {
+                                for (_, fa_l, en_l) in cards {
+                                    SelectOption { value: t(fa, fa_l, en_l).to_string(), {t(fa, fa_l, en_l)} }
+                                }
+                            }
+                        }
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "اندازه فونت", "Font size")} }
-                    input {
-                        class: "input", r#type: "number", min: "10", max: "20", value: "{s.font_size}",
-                        style: "width:90px",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.font_size = e.value().parse().unwrap_or(13);
-                            st.save_async();
-                        }),
+                    Label { {t(fa, "اندازه فونت", "Font size")} }
+                    Input {
+                        r#type: InputType::Number,
+                        class: "w-[90px]",
+                        value: "{s.font_size}",
+                        oninput: move |e: FormEvent| {
+                            if let Ok(v) = e.value().parse::<u32>() {
+                                if (10..=20).contains(&v) {
+                                    store.with_mut(|st| { st.font_size = v; st.save_async(); });
+                                }
+                            }
+                        },
                     }
                 }
             }
             }
             Card { CardHeader { CardTitle { {t(fa, "چرخش خودکار", "Auto-rotation")} } } CardContent {
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "فعال", "Enabled")} }
+                    Label { {t(fa, "فعال", "Enabled")} }
                     Switch { checked: s.auto_rotate, on_checked: move |on: bool| store.with_mut(|st| { st.auto_rotate = on; st.save_async(); }) }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "هر چند ساعت", "Every (hours)")} }
-                    input {
-                        class: "input", r#type: "number", min: "1", max: "168", value: "{s.rotate_hours}",
-                        style: "width:90px",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.rotate_hours = e.value().parse().unwrap_or(6);
-                            st.save_async();
-                        }),
+                    Label { {t(fa, "هر چند ساعت", "Every (hours)")} }
+                    Input {
+                        r#type: InputType::Number,
+                        class: "w-[90px]",
+                        value: "{s.rotate_hours}",
+                        oninput: move |e: FormEvent| {
+                            if let Ok(v) = e.value().parse::<u32>() {
+                                if (1..=168).contains(&v) {
+                                    store.with_mut(|st| { st.rotate_hours = v; st.save_async(); });
+                                }
+                            }
+                        },
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "منبع", "Source")} }
-                    select {
-                        class: "select", value: "{s.rotation_source}",
-                        onchange: move |e| store.with_mut(|st| { st.rotation_source = e.value(); st.save_async(); }),
-                        option { value: "favorites", {t(fa, "علاقه‌مندی‌ها", "Favorites")} }
-                        option { value: "history", {t(fa, "تاریخچه", "History")} }
-                        option { value: "downloaded", {t(fa, "دانلودشده‌ها", "Downloaded")} }
+                    Label { {t(fa, "منبع", "Source")} }
+                    Select {
+                        key: "{source_label}",
+                        class: "w-[150px]",
+                        default_value: "{source_label}",
+                        on_change: move |v: Option<String>| {
+                            if let Some(label) = v {
+                                let raw = sources.iter()
+                                    .find(|(_, fa_l, en_l)| label.as_str() == t(fa, fa_l, en_l))
+                                    .map(|(val, _, _)| (*val).to_string())
+                                    .unwrap_or_else(|| "favorites".to_string());
+                                store.with_mut(|st| { st.rotation_source = raw; st.save_async(); });
+                            }
+                        },
+                        SelectTrigger { SelectValue { placeholder: t(fa, "منبع", "Source") } }
+                        SelectContent {
+                            SelectGroup {
+                                for (_, fa_l, en_l) in sources {
+                                    SelectOption { value: t(fa, fa_l, en_l).to_string(), {t(fa, fa_l, en_l)} }
+                                }
+                            }
+                        }
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "از ساعت / تا ساعت", "From hour / to hour")} }
+                    Label { {t(fa, "از ساعت / تا ساعت", "From hour / to hour")} }
                     span { style: "display:flex;gap:6px",
-                        input {
-                            class: "input", r#type: "number", min: "0", max: "23", value: "{s.rotate_from}",
-                            style: "width:70px",
-                            onchange: move |e| store.with_mut(|st| {
-                                st.rotate_from = e.value().parse().unwrap_or(0);
-                                st.save_async();
-                            }),
+                        Input {
+                            r#type: InputType::Number,
+                            class: "w-[70px]",
+                            value: "{s.rotate_from}",
+                            oninput: move |e: FormEvent| {
+                                if let Ok(v) = e.value().parse::<u32>() {
+                                    if v <= 23 {
+                                        store.with_mut(|st| { st.rotate_from = v; st.save_async(); });
+                                    }
+                                }
+                            },
                         }
-                        input {
-                            class: "input", r#type: "number", min: "1", max: "24", value: "{s.rotate_to}",
-                            style: "width:70px",
-                            onchange: move |e| store.with_mut(|st| {
-                                st.rotate_to = e.value().parse().unwrap_or(24);
-                                st.save_async();
-                            }),
+                        Input {
+                            r#type: InputType::Number,
+                            class: "w-[70px]",
+                            value: "{s.rotate_to}",
+                            oninput: move |e: FormEvent| {
+                                if let Ok(v) = e.value().parse::<u32>() {
+                                    if (1..=24).contains(&v) {
+                                        store.with_mut(|st| { st.rotate_to = v; st.save_async(); });
+                                    }
+                                }
+                            },
                         }
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "مکث روی باتری", "Pause on battery")} }
+                    Label { {t(fa, "مکث روی باتری", "Pause on battery")} }
                     Switch { checked: s.pause_on_battery, on_checked: move |on: bool| store.with_mut(|st| { st.pause_on_battery = on; st.save_async(); }) }
                 }
             }
             }
             Card { CardHeader { CardTitle { {t(fa, "سیستم", "System")} } } CardContent {
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "بستن به سینی سیستم", "Close to tray")} }
+                    Label { {t(fa, "بستن به سینی سیستم", "Close to tray")} }
                     Switch { checked: s.close_to_tray, on_checked: move |on: bool| store.with_mut(|st| { st.close_to_tray = on; st.save_async(); }) }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "شروع خودکار بی‌صدا با ویندوز", "Silent autostart with Windows")} }
+                    Label { {t(fa, "شروع خودکار بی‌صدا هنگام ورود به سیستم", "Silent autostart at login")} }
                     Switch {
                         checked: s.autostart,
                         on_checked: move |on: bool| {
@@ -1425,18 +1661,22 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
                     }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "حالت آفلاین (نتایج آخر)", "Offline mode (last results)")} }
+                    Label { {t(fa, "حالت آفلاین (نتایج آخر)", "Offline mode (last results)")} }
                     Switch { checked: s.offline, on_checked: move |on: bool| store.with_mut(|st| { st.offline = on; st.save_async(); }) }
                 }
                 div { class: "setting-row",
-                    span { class: "label", {t(fa, "سقف کش (مگابایت)", "Cache limit (MB)")} }
-                    input {
-                        class: "input", r#type: "number", min: "64", max: "16384", value: "{s.cache_limit_mb}",
-                        style: "width:110px",
-                        onchange: move |e| store.with_mut(|st| {
-                            st.cache_limit_mb = e.value().parse().unwrap_or(512);
-                            st.save_async();
-                        }),
+                    Label { {t(fa, "سقف کش (مگابایت)", "Cache limit (MB)")} }
+                    Input {
+                        r#type: InputType::Number,
+                        class: "w-[110px]",
+                        value: "{s.cache_limit_mb}",
+                        oninput: move |e: FormEvent| {
+                            if let Ok(v) = e.value().parse::<u64>() {
+                                if (64..=16384).contains(&v) {
+                                    store.with_mut(|st| { st.cache_limit_mb = v; st.save_async(); });
+                                }
+                            }
+                        },
                     }
                 }
             }
@@ -1444,13 +1684,14 @@ fn SettingsView(mut store: Signal<Store>, mut toast: Signal<String>) -> Element 
             Card { class: "col-span-full", CardHeader { CardTitle { {t(fa, "تم", "Theme")} } } CardContent {
                 div { class: "themes",
                     for (i, th) in theme::THEMES.iter().enumerate() {
-                        button {
-                            class: if s.theme == i { "theme-card on" } else { "theme-card" },
+                        Button {
+                            variant: if s.theme == i { ButtonVariant::Default } else { ButtonVariant::Outline },
+                            class: "h-auto w-full flex-col items-start gap-2 p-3",
                             onclick: move |_| store.with_mut(|st| {
                                 st.theme = i;
                                 st.save_async();
                             }),
-                            i { style: "background:{th.accent}" }
+                            span { class: "block size-6 rounded-lg border", style: "background:{th.accent}" }
                             {if fa { th.name_fa } else { th.name_en }}
                         }
                     }
@@ -1545,17 +1786,33 @@ fn AboutView(
                                 let name = installer_name.clone();
                                 progress.set(Some((0, 0)));
                                 spawn(async move {
-                                    let res = tokio::task::spawn_blocking(move || {
-                                        update::download_installer(&url, &name, |_, _| {})
-                                    }).await;
+                                    let (tx, rx) = std::sync::mpsc::channel::<UpdateMsg>();
+                                    std::thread::spawn(move || {
+                                        let tx_progress = tx.clone();
+                                        let res = update::download_installer(&url, &name, move |done, total| {
+                                            let _ = tx_progress.send(UpdateMsg::Progress(done, total));
+                                        });
+                                        let _ = tx.send(UpdateMsg::Done(res));
+                                    });
+                                    let mut final_res = None;
+                                    while final_res.is_none() {
+                                        while let Ok(msg) = rx.try_recv() {
+                                            match msg {
+                                                UpdateMsg::Progress(done, total) => progress.set(Some((done, total))),
+                                                UpdateMsg::Done(res) => final_res = Some(res),
+                                            }
+                                        }
+                                        if final_res.is_none() {
+                                            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                                        }
+                                    }
                                     progress.set(None);
-                                    match res {
-                                        Ok(Ok(path)) => match update::launch_installer(&path) {
+                                    match final_res.unwrap() {
+                                        Ok(path) => match update::launch_installer(&path) {
                                             Ok(_) => toast.set(t(fa, "اینستالر باز شد", "Installer launched").into()),
                                             Err(e) => toast.set(e),
                                         },
-                                        Ok(Err(e)) => toast.set(e),
-                                        Err(e) => toast.set(e.to_string()),
+                                        Err(e) => toast.set(e),
                                     }
                                 });
                             },
