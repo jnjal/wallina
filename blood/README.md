@@ -3,9 +3,9 @@
 English-only, LTR-only rewrite of Wallina in [Blood](https://blood-lang.org)
 0.0.26 with Blood's native `pkg/ui`, kept on the `blood-alt` branch.
 
-The Rust/Dioxus implementation remains in the repository root as the legacy
-mainline app. This directory is a separate Blood package; it does not replace
-the Rust build, its installer, or its release channel.
+This branch contains only the Blood package. The Rust/Dioxus mainline remains
+on `main`; this edition does not replace the Rust build, its installer, or
+its release channel.
 
 Version label: **0.4.0-blood-alt**. The suffix is deliberate: this build is
 not a mainline release and must not be published as one. There is no in-app
