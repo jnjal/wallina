@@ -1,0 +1,106 @@
+name: Build Wallina Blood Windows artifact
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - blood-alt
+    paths:
+      - "blood/**"
+      - ".github/workflows/build-blood-windows.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wallina-blood-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build Wallina Blood for Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out blood-alt
+        uses: actions/checkout@v4
+        with:
+          ref: blood-alt
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install LLVM
+        shell: pwsh
+        run: |
+          choco install llvm --version=19.1.7 -y --no-progress
+          "C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Verify native toolchain
+        shell: pwsh
+        run: |
+          clang --version
+          lld-link --version
+          cl
+
+      - name: Download and verify Blood 0.0.26
+        shell: pwsh
+        env:
+          BLOOD_VERSION: 0.0.26
+          BLOOD_SHA256: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+        run: |
+          $archive = "blood-$env:BLOOD_VERSION-windows-x86_64.zip"
+          $url = "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION/$archive"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $env:BLOOD_SHA256) {
+            throw "Blood archive checksum mismatch: $actual"
+          }
+
+          Expand-Archive -Path $archive -DestinationPath blood-toolchain -Force
+          $blood = Get-ChildItem -Path blood-toolchain -Recurse -Filter blood.exe | Select-Object -First 1
+          if (-not $blood) {
+            throw "blood.exe was not found in the Blood archive"
+          }
+
+          $blood.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & $blood.FullName --version
+
+      - name: Fetch Blood packages
+        working-directory: blood
+        shell: pwsh
+        run: blood pkg fetch
+
+      - name: Check Blood code
+        working-directory: blood
+        shell: pwsh
+        run: blood check
+
+      - name: Test Blood code
+        working-directory: blood
+        shell: pwsh
+        run: blood test
+
+      - name: Build Windows executable
+        working-directory: blood
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          blood build --release -o dist/Wallina-Blood.exe
+          Copy-Item README.md dist/README.md
+          Get-Item dist/Wallina-Blood.exe | Format-List Name, Length, FullName
+
+      # Artifact only: this workflow never creates a tag or GitHub Release.
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wallina-blood-windows-x64
+          path: |
+            blood/dist/Wallina-Blood.exe
+            blood/dist/README.md
+          if-no-files-found: error
+          retention-days: 14
