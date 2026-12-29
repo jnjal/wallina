@@ -1,0 +1,2413 @@
+namespace wallina
+
+// Wallina — Blood edition (English only, LTR only).
+// A gothic black/burgundy rewrite of Wallina on Blood 0.0.26 + pkg/ui.
+// The Rust/Dioxus implementation remains in the repository root as legacy.
+
+@derive(std.Json, Eq)
+pub struct Tag { id: u64 = 0, name: str = "" }
+
+@derive(std.Json, Eq)
+pub struct Thumbs { large: str = "", original: str = "", small: str = "" }
+
+@derive(std.Json, Eq)
+pub struct Wallpaper {
+    id: str = ""
+    url: str = ""
+    short_url: str = ""
+    views: u64 = 0
+    favorites: u64 = 0
+    source: str = ""
+    purity: str = ""
+    category: str = ""
+    dimension_x: u64 = 0
+    dimension_y: u64 = 0
+    resolution: str = ""
+    ratio: str = ""
+    file_size: u64 = 0
+    file_type: str = ""
+    created_at: str = ""
+    colors: Vec<str> = []
+    tags: Vec<Tag> = []
+    path: str = ""
+    thumbs: Thumbs = Thumbs {}
+}
+
+@derive(std.Json, Eq)
+pub struct Meta {
+    current_page: u64 = 0
+    last_page: u64 = 0
+    per_page: u64 = 0
+    total: u64 = 0
+    seed: Option<str> = .None
+}
+
+@derive(std.Json)
+pub struct SearchResponse { data: Vec<Wallpaper> = [], meta: Meta = Meta {} }
+
+@derive(std.Json, Eq)
+pub struct RemoteCollection { id: u64 = 0, label: str = "", count: u64 = 0 }
+
+@derive(std.Json)
+pub struct CollectionsResponse { data: Vec<RemoteCollection> = [] }
+
+@derive(std.Json)
+pub struct SettingsData { username: str = "" }
+
+@derive(std.Json)
+pub struct SettingsResponse { data: SettingsData = SettingsData {} }
+
+@derive(std.Json, Eq)
+pub struct Filters {
+    query: str = ""
+    exclude_tags: str = ""
+    general: bool = true
+    anime: bool = true
+    people: bool = true
+    sfw: bool = true
+    sketchy: bool = false
+    nsfw: bool = false
+    sorting: str = "date_added"
+    order: str = "desc"
+    top_range: str = "1M"
+    atleast: str = ""
+    resolutions: str = ""
+    ratios: str = ""
+    color: str = ""
+    page: u64 = 1
+    seed: str = ""
+}
+
+@derive(std.Json, Eq)
+pub struct SavedSearch { name: str = "", filters: Filters = Filters {} }
+
+@derive(std.Json, Eq)
+pub struct LocalCollection { name: str = "", wallpapers: Vec<Wallpaper> = [] }
+
+@derive(std.Json, Eq)
+pub struct RotationProfile {
+    name: str = ""
+    source: str = ""
+    hours: u64 = 0
+    from_hour: u64 = 0
+    to_hour: u64 = 0
+}
+
+// Same store.json shape as the Rust version where practical, so favorites,
+// history, collections and settings carry over. Unknown fields are ignored
+// on load; the fields below are the ones this edition reads and writes.
+@derive(std.Json)
+pub struct Store {
+    language: str = "en"
+    theme: u64 = 1
+    api_key: str = ""
+    download_dir: str = ""
+    filters: Filters = Filters {}
+    favorites: Vec<Wallpaper> = []
+    history: Vec<Wallpaper> = []
+    downloaded: Vec<Wallpaper> = []
+    auto_rotate: bool = false
+    rotate_hours: u64 = 6
+    last_rotate: u64 = 0
+    rotate_index: u64 = 0
+    theme_sync: bool = false
+    custom_accent: str = ""
+    target_monitor: i64 = -1
+    saved_searches: Vec<SavedSearch> = []
+    collections: Vec<LocalCollection> = []
+    username: str = ""
+    library_dir: str = ""
+    cache_limit_mb: u64 = 512
+    close_to_tray: bool = true
+    autostart: bool = false
+    offline: bool = false
+    last_results: Vec<Wallpaper> = []
+    last_total: u64 = 0
+    last_page: u64 = 0
+    theme_mode: str = "manual"
+    light_theme: u64 = 0
+    dark_theme: u64 = 1
+    font_size: u64 = 13
+    card_size: i64 = 1
+    rotation_source: str = "favorites"
+    rotate_from: u64 = 0
+    rotate_to: u64 = 24
+    pause_on_battery: bool = false
+    rotation_profiles: Vec<RotationProfile> = []
+    list_mode: bool = false
+    last_view: i64 = 0
+    pref_tab: i64 = 0
+    wallpaper_style: i64 = 0
+    active_title: str = ""
+    active_meta: str = ""
+}
+
+pub struct LocalItem { name: str = "", path: str = "" }
+
+pub struct Thumb {
+    id: str = ""
+    pixels: Vec<u8> = []
+    w: u64 = 0
+    h: u64 = 0
+    image_id: ui.ImageId = ui.ImageId.none()
+    pending: bool = false
+}
+
+// Message kinds are plain numbers so one enum covers the whole UI.
+// Nav: section index. Field: field kind. Toggle: toggle kind.
+// Cycle: cycle kind. Card: index in current list. CardAct: kind + index.
+// Act: action kind + index. Do: delayed work kind + index.
+@derive(Eq)
+pub enum Msg {
+    Nav { ix: u64 }
+    Field { kind: u64, v: str }
+    Toggle { kind: u64 }
+    Cycle { kind: u64 }
+    Card { ix: u64 }
+    CardAct { kind: u64, ix: u64 }
+    Act { kind: u64, ix: u64 }
+    Do { kind: u64, ix: u64 }
+    Tick
+    Close
+    Quit
+}
+
+pub struct State {
+    store: Store = Store {}
+    protected_api_key: str = ""
+    section: u64 = 0
+    status: str = "Ready"
+    busy: bool = false
+    items: Vec<Wallpaper> = []
+    collection_items: Vec<Wallpaper> = []
+    collection_title: str = ""
+    total: u64 = 0
+    page: u64 = 1
+    last_page: u64 = 1
+    has_selected: bool = false
+    selected: Wallpaper = Wallpaper {}
+    multi: bool = false
+    selected_ids: Vec<str> = []
+    saved_name: str = ""
+    collection_name: str = ""
+    remote: Vec<RemoteCollection> = []
+    local: Vec<LocalItem> = []
+    thumbs: Vec<Thumb> = []
+    preview: Thumb = Thumb {}
+    copy_pending: str = ""
+    started: bool = false
+    ticks: u64 = 0
+}
+
+fn is_windows() -> bool { std.os.target_os() == 2u8 }
+fn is_macos() -> bool { std.os.target_os() == 1u8 }
+
+fn sep() -> str { if is_windows() { "\\" } else { "/" } }
+
+fn join_path(a: str, b: str) -> str {
+    if a.len() == 0 { return b.clone() }
+    if b.len() == 0 { return a.clone() }
+    let last = a.byte(a.len() - 1)
+    if last == '/' || last == '\\' { "${a}${b}" } else { "${a}${sep()}${b}" }
+}
+
+fn env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) => if v.len() > 0 { v } else { fallback.clone() }
+        .None => fallback.clone()
+    }
+}
+
+fn home_dir() -> str needs { std.sys.Env } {
+    if is_windows() { env_or("USERPROFILE", "") } else { env_or("HOME", "") }
+}
+
+fn config_dir() -> str needs { std.sys.Env } {
+    if is_windows() {
+        let appdata = env_or("APPDATA", home_dir())
+        join_path(join_path(join_path(appdata, "jnjal"), "wallina"), "config")
+    } else {
+        let base = env_or("XDG_CONFIG_HOME", join_path(home_dir(), ".config"))
+        join_path(base, "wallina")
+    }
+}
+
+fn cache_dir() -> str needs { std.sys.Env } {
+    if is_windows() {
+        let local = env_or("LOCALAPPDATA", home_dir())
+        join_path(join_path(join_path(join_path(local, "jnjal"), "wallina"), "cache"), "images")
+    } else {
+        let base = env_or("XDG_CACHE_HOME", join_path(home_dir(), ".cache"))
+        join_path(join_path(base, "wallina"), "images")
+    }
+}
+
+fn store_path() -> str needs { std.sys.Env } { join_path(config_dir(), "store.json") }
+
+fn download_dir(s: State) -> str needs { std.sys.Env } {
+    let configured = s.store.download_dir.trim()
+    if configured.len() > 0 { return configured.clone() }
+    join_path(join_path(home_dir(), "Pictures"), "Wallina")
+}
+
+fn load_store(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    let text = try { std.sys.Fs.read_text(store_path())? } catch { _ => "" }
+    if text.len() == 0 { return }
+    let loaded = try { std.json.decode<Store>(text)? } catch { _ => Store {} }
+    s.store = move loaded
+    // The Rust Windows build stores the key DPAPI-encrypted as "dpapi:...".
+    // Blood has no DPAPI binding, so keep the protected value untouched on
+    // disk and ask for the key again instead of sending it as a key.
+    if s.store.api_key.starts_with("dpapi:") {
+        s.protected_api_key = s.store.api_key.clone()
+        s.store.api_key = ""
+        s.status = "Saved API key is DPAPI-protected; enter it again in Settings"
+    }
+    if s.store.offline && s.store.last_results.len() > 0 {
+        s.items = s.store.last_results.clone()
+        s.total = s.store.last_total
+        s.page = if s.store.last_page > 0 { s.store.last_page } else { 1 }
+    }
+}
+
+fn save_store(s: State) needs { std.sys.Fs, std.sys.Env } {
+    let dir = config_dir()
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+    let out = s.store.clone()
+    out.language = "en"
+    if out.api_key.trim().len() == 0 && s.protected_api_key.len() > 0 {
+        out.api_key = s.protected_api_key.clone()
+    }
+    let text = std.json.encode(out)
+    let _ = try { std.sys.Fs.write_atomic(store_path(), std.bytes.of_str(text).view_of())? } catch { _ => () }
+}
+
+fn enc(text: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        let plain = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') ||
+            (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' || b == '~' || b == ','
+        if plain {
+            out.push(text[i..i + 1])
+        } else {
+            out.push("%")
+            out.push(hex[(b / 16).to_u64()..(b / 16).to_u64() + 1])
+            out.push(hex[(b % 16).to_u64()..(b % 16).to_u64() + 1])
+        }
+        i += 1
+    }
+    out
+}
+
+fn bits3(a: bool, b: bool, c: bool) -> str {
+    let out = ""
+    out.push(if a { "1" } else { "0" })
+    out.push(if b { "1" } else { "0" })
+    out.push(if c { "1" } else { "0" })
+    out
+}
+
+fn search_text(f: Filters) -> str {
+    let q = f.query.trim().clone()
+    for part in f.exclude_tags.split(",") {
+        let tag = part.trim()
+        if tag.len() > 0 {
+            if q.len() > 0 { q.push(" ") }
+            q.push("-")
+            if tag.starts_with("-") { q.push(tag[1..tag.len()]) } else { q.push(tag) }
+        }
+    }
+    q
+}
+
+fn clean_list(text: str) -> str {
+    let parts: Vec<str> = []
+    for part in text.split(",") {
+        let item = part.trim()
+        if item.len() > 0 { parts.push(item.clone()) }
+    }
+    std.text.join(parts, ",")
+}
+
+fn filters_url(f: Filters, api_key: str) -> str {
+    let pairs: Vec<str> = []
+    pairs.push("categories=${bits3(f.general, f.anime, f.people)}")
+    pairs.push("purity=${bits3(f.sfw, f.sketchy, f.nsfw)}")
+    pairs.push("sorting=${enc(f.sorting)}")
+    pairs.push("order=${enc(f.order)}")
+    let page = if f.page > 0 { f.page } else { 1 }
+    pairs.push("page=$page")
+    let q = search_text(f)
+    if q.len() > 0 { pairs.push("q=${enc(q)}") }
+    if f.sorting == "toplist" { pairs.push("topRange=${enc(f.top_range)}") }
+    if f.atleast.trim().len() > 0 { pairs.push("atleast=${enc(f.atleast.trim())}") }
+    if f.resolutions.trim().len() > 0 { pairs.push("resolutions=${enc(clean_list(f.resolutions))}") }
+    if f.ratios.trim().len() > 0 { pairs.push("ratios=${enc(clean_list(f.ratios))}") }
+    let color = f.color.trim()
+    let color = if color.starts_with("#") { color[1..color.len()].clone() } else { color.clone() }
+    if color.len() > 0 { pairs.push("colors=${enc(color)}") }
+    if f.sorting == "random" && f.seed.trim().len() > 0 { pairs.push("seed=${enc(f.seed.trim())}") }
+    if api_key.trim().len() > 0 { pairs.push("apikey=${enc(api_key.trim())}") }
+    "https://wallhaven.cc/api/v1/search?${std.text.join(pairs, "&")}"
+}
+
+fn sanitize_id(id: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < id.len() {
+        let b = id.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' {
+            out.push(id[i..i + 1])
+        }
+        i += 1
+    }
+    if out.len() == 0 { "image" } else { out }
+}
+
+fn lower(text: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let b = text.byte(i)
+        if b >= 'A' && b <= 'Z' {
+            let small = "abcdefghijklmnopqrstuvwxyz"
+            out.push(small[(b - 'A').to_u64()..(b - 'A').to_u64() + 1])
+        } else {
+            out.push(text[i..i + 1])
+        }
+        i += 1
+    }
+    out
+}
+
+fn extension_of(path: str) -> str {
+    let clean = path
+    let end = clean.len()
+    let i = end
+    while i > 0 {
+        i -= 1
+        let b = clean.byte(i)
+        if b == '.' { return lower(clean[i + 1..end]) }
+        if b == '/' || b == '\\' || b == '?' || b == '#' { return "" }
+    }
+    ""
+}
+
+fn wallpaper_ext(w: Wallpaper) -> str {
+    let from_type = extension_of(w.file_type)
+    if from_type == "jpg" || from_type == "jpeg" || from_type == "png" || from_type == "webp" ||
+        from_type == "bmp" || from_type == "gif" || from_type == "avif" {
+        return from_type
+    }
+    let from_path = extension_of(w.path)
+    if from_path.len() > 0 && from_path.len() <= 5 { return from_path }
+    "jpg"
+}
+
+fn file_name(w: Wallpaper) -> str { "wallhaven-${sanitize_id(w.id)}.${wallpaper_ext(w)}" }
+
+fn http_get(url: str, max_bytes: u64) -> Option<http.ClientResponse> needs { http.Client } {
+    let req = http.ClientRequest.get(url)
+        .with_max_response_bytes(max_bytes)
+        .with_timeout(http.ClientTimeout { connect_ms: 15_000, headers_ms: 30_000, total_ms: 120_000, idle_ms: 30_000 })
+    let req = try { req.with_header("User-Agent", "Wallina/0.4.0-blood-alt (Blood)")? } catch { _ => return .None }
+    let req = try { req.with_header("Accept", "application/json,image/*,*/*;q=0.8")? } catch { _ => return .None }
+    let resp = try { http.Client.execute(req)? } catch { _ => return .None }
+    .Some(move resp)
+}
+
+fn thumb_index(s: State, id: str) -> Option<u64> {
+    let i: u64 = 0
+    while i < s.thumbs.len() {
+        if s.thumbs[i].id == id { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+fn thumb_image(s: State, id: str) -> ui.ImageId {
+    match thumb_index(s, id) {
+        .Some(i) => s.thumbs[i].image_id
+        .None => ui.ImageId.none()
+    }
+}
+
+fn decode_thumb(bytes: [u8], target_w: u32, target_h: u32) -> Option<Thumb> {
+    let img = try { image.decode(bytes, image.Caps.default())? } catch { _ => return .None }
+    let scaled = try { image.resample(img, target_w, target_h, .Lanczos)? } catch { _ => return .None }
+    .Some(Thumb { pixels: move scaled.pixels, w: scaled.w.to_u64(), h: scaled.h.to_u64(), pending: true })
+}
+
+fn ensure_thumb(mut s: State, id: str, url: str, cache_name: str)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    if thumb_index(s, id) is .Some(_) { return }
+    if url.len() == 0 { return }
+    let dir = join_path(cache_dir(), "thumbs")
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+    let path = join_path(dir, cache_name)
+    let bytes: Vec<u8> = []
+    let cached = try { std.sys.Fs.read(path)? } catch { _ => [] }
+    if cached.len() > 0 {
+        bytes = move cached
+    } else {
+        match http_get(url, 4_194_304) {
+            .Some(resp) => {
+                if resp.status >= 200 && resp.status <= 299 && resp.body.len() > 0 {
+                    bytes = resp.body.clone()
+                    let _ = try { std.sys.Fs.write_atomic(path, bytes.view_of())? } catch { _ => () }
+                }
+            }
+            .None => {}
+        }
+    }
+    if bytes.len() == 0 { return }
+    match decode_thumb(bytes.view_of(), 320u32, 200u32) {
+        .Some(thumb) => {
+            let t = move thumb
+            t.id = id.clone()
+            s.thumbs.push(move t)
+        }
+        .None => {}
+    }
+}
+
+fn load_thumbs(mut s: State, items: Vec<Wallpaper>)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    for w in items {
+        let url = if w.thumbs.large.len() > 0 { w.thumbs.large.clone() } else { w.thumbs.small.clone() }
+        ensure_thumb(mut s, w.id, url, "${sanitize_id(w.id)}.jpg")
+    }
+}
+
+fn prune_cache(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    // Bounded cache: delete oldest thumb/full files past the configured cap.
+    let limit = s.store.cache_limit_mb * 1_048_576
+    let root = cache_dir()
+    let paths: Vec<str> = []
+    let sizes: Vec<u64> = []
+    let times: Vec<i64> = []
+    let total: u64 = 0
+    for sub in ["thumbs", "full"] {
+        let dir = join_path(root, sub)
+        let entries = try { std.sys.Fs.list(dir)? } catch { _ => [] }
+        for entry in entries {
+            if entry.kind is .File {
+                let path = join_path(dir, entry.name)
+                let stat = try { std.sys.Fs.stat(path)? } catch { _ => std.sys.Stat { kind: .Other, len: 0, modified: std.time.Timestamp { ns: 0 }, inode: 0 } }
+                paths.push(path)
+                sizes.push(stat.len)
+                times.push(stat.modified.ns)
+                total += stat.len
+            }
+        }
+    }
+    if total <= limit && paths.len() <= 1200 { return }
+    // Simple selection pass: repeatedly remove the oldest remaining file.
+    let removed: Vec<bool> = []
+    let i: u64 = 0
+    while i < paths.len() { removed.push(false); i += 1 }
+    let count = paths.len()
+    while (total > limit || count > 1200) && count > 0 {
+        let oldest: u64 = 0
+        let found = false
+        let j: u64 = 0
+        while j < paths.len() {
+            if !removed[j] && (!found || times[j] < times[oldest]) {
+                oldest = j
+                found = true
+            }
+            j += 1
+        }
+        if !found { break }
+        removed[oldest] = true
+        let _ = try { std.sys.Fs.remove(paths[oldest])? } catch { _ => () }
+        total -= sizes[oldest]
+        count -= 1
+    }
+    s.status = "Image cache pruned"
+}
+
+fn push_front_unique(mut list: Vec<Wallpaper>, w: Wallpaper, cap: u64) {
+    let kept: Vec<Wallpaper> = []
+    for item in list {
+        if item.id != w.id { kept.push(item.clone()) }
+    }
+    list.clear()
+    list.push(w.clone())
+    for item in kept {
+        if list.len() < cap { list.push(item.clone()) }
+    }
+}
+
+fn is_favorite(s: State, id: str) -> bool {
+    for w in s.store.favorites {
+        if w.id == id { return true }
+    }
+    false
+}
+
+fn run_cmd(program: str, args: Vec<str>) -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for arg in args { cmd.args.push(arg.clone()) }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return false }
+    match out.status {
+        .Code { code } => code == 0u8
+        _ => false
+    }
+}
+
+fn run_cmd_output(program: str, args: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for arg in args { cmd.args.push(arg.clone()) }
+    let out = try { std.sys.Process.run_status(cmd)? } catch { _ => return "" }
+    out.stdout.clone()
+}
+
+fn open_external(url: str) -> bool needs { std.sys.Process } {
+    if is_windows() {
+        run_cmd("cmd", ["/c", "start", "", url.clone()])
+    } else if is_macos() {
+        run_cmd("open", [url.clone()])
+    } else {
+        run_cmd("xdg-open", [url.clone()])
+    }
+}
+
+fn download_wallpaper(mut s: State, w: Wallpaper) -> str
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    let dir = download_dir(s)
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+    let path = join_path(dir, file_name(w))
+    let existing = try { std.sys.Fs.stat(path)? } catch { _ => std.sys.Stat { kind: .Other, len: 0, modified: std.time.Timestamp { ns: 0 }, inode: 0 } }
+    if existing.len > 0 {
+        push_front_unique(mut s.store.downloaded, w, 200)
+        save_store(s)
+        return path
+    }
+    match http_get(w.path, 67_108_864) {
+        .Some(resp) => {
+            if resp.status < 200 || resp.status > 299 || resp.body.len() == 0 {
+                s.status = "Download failed (HTTP ${resp.status})"
+                return ""
+            }
+            let written = try { std.sys.Fs.write_atomic(path, resp.body.view_of())?; true } catch { _ => false }
+            if !written {
+                s.status = "Could not write ${path}"
+                return ""
+            }
+            push_front_unique(mut s.store.downloaded, w, 200)
+            save_store(s)
+            path
+        }
+        .None => {
+            s.status = "Download failed (network)"
+            ""
+        }
+    }
+}
+
+fn set_wallpaper_file(mut s: State, path: str) -> bool
+    needs { std.sys.Process, std.sys.Env }
+{
+    let style = s.store.wallpaper_style
+    if is_windows() {
+        // Registry fit style, then SystemParametersInfo via PowerShell.
+        let style_value = match style { 1 => "6", 2 => "2", 3 => "0", 4 => "0", 5 => "22", _ => "10" }
+        let tile_value = if style == 4 { "1" } else { "0" }
+        let _ = run_cmd("reg", ["add", "HKCU\\Control Panel\\Desktop", "/v", "WallpaperStyle", "/t", "REG_SZ", "/d", style_value.clone(), "/f"])
+        let _ = run_cmd("reg", ["add", "HKCU\\Control Panel\\Desktop", "/v", "TileWallpaper", "/t", "REG_SZ", "/d", tile_value.clone(), "/f"])
+        let script = "Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class W { [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int SystemParametersInfo(int a, int b, string c, int d); }'; [W]::SystemParametersInfo(20, 0, '${path}', 3)"
+        return run_cmd("powershell", ["-NoProfile", "-Command", script])
+    }
+    if is_macos() {
+        let script = "tell application \"System Events\" to set picture of every desktop to \"${path}\""
+        return run_cmd("osascript", ["-e", script])
+    }
+    // Linux: desktop-specific tools first, generic fallbacks after.
+    let de = lower(env_or("XDG_CURRENT_DESKTOP", ""))
+    let uri = "file://${path}"
+    let gnome_opt = match style { 1 => "scaled", 2 => "stretched", 3 => "centered", 4 => "wallpaper", 5 => "spanned", _ => "zoom" }
+    let try_gnome = de.contains("gnome") || de.contains("unity") || de.contains("budgie") ||
+        de.contains("pantheon") || de.contains("cinnamon") || de.contains("mate") || de.len() == 0
+    if try_gnome {
+        let _ = run_cmd("gsettings", ["set", "org.gnome.desktop.background", "picture-options", gnome_opt.clone()])
+        if run_cmd("gsettings", ["set", "org.gnome.desktop.background", "picture-uri", uri.clone()]) {
+            let _ = run_cmd("gsettings", ["set", "org.gnome.desktop.background", "picture-uri-dark", uri.clone()])
+            return true
+        }
+    }
+    if de.contains("kde") || de.contains("plasma") || de.len() == 0 {
+        if run_cmd("plasma-apply-wallpaperimage", [path.clone()]) { return true }
+        let script = "var allDesktops = desktops(); for (i=0;i<allDesktops.length;i++) { d = allDesktops[i]; d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = Array('Wallpaper','org.kde.image','General'); d.writeConfig('Image', 'file://${path}') }"
+        if run_cmd("qdbus6", ["org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script.clone()]) { return true }
+        if run_cmd("qdbus", ["org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", script]) { return true }
+    }
+    if de.contains("xfce") || de.len() == 0 {
+        let listing = run_cmd_output("xfconf-query", ["-c", "xfce4-desktop", "-l"])
+        let done = false
+        for line in listing.lines() {
+            let prop = line.trim()
+            if prop.ends_with("/last-image") {
+                if run_cmd("xfconf-query", ["-c", "xfce4-desktop", "-p", prop.clone(), "-s", path.clone()]) {
+                    done = true
+                }
+            }
+        }
+        if done { return true }
+    }
+    if run_cmd("swww", ["img", path.clone()]) { return true }
+    if run_cmd("feh", ["--bg-fill", path.clone()]) { return true }
+    s.status = "No wallpaper tool found (GNOME/KDE/XFCE/swww/feh)"
+    false
+}
+
+fn set_autostart(mut s: State, enabled: bool) -> bool
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process }
+{
+    let exe = try { std.sys.Process.self_path()? } catch { _ => "" }
+    if is_windows() {
+        if enabled {
+            return run_cmd("reg", ["add", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "Wallina", "/t", "REG_SZ", "/d", "\"${exe}\"", "/f"])
+        }
+        return run_cmd("reg", ["delete", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", "/v", "Wallina", "/f"])
+    }
+    if is_macos() {
+        s.status = "Autostart is not wired on macOS in the Blood edition"
+        return false
+    }
+    let dir = join_path(join_path(home_dir(), ".config"), "autostart")
+    let path = join_path(dir, "wallina.desktop")
+    if enabled {
+        let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+        let text = "[Desktop Entry]\nType=Application\nName=Wallina\nExec=\"${exe}\"\nX-GNOME-Autostart-enabled=true\n"
+        let ok = try { std.sys.Fs.write_atomic(path, std.bytes.of_str(text).view_of())?; true } catch { _ => false }
+        return ok
+    }
+    let _ = try { std.sys.Fs.remove(path)? } catch { _ => () }
+    true
+}
+
+fn now_seconds() -> u64 needs { std.sys.Clock } {
+    let ns = std.sys.Clock.wall().ns
+    if ns <= 0 { 0 } else { (ns / 1_000_000_000).to_u64() }
+}
+
+fn local_hour() -> u64 needs { std.sys.Process } {
+    // Blood std has no local-time conversion; ask the system clock tool.
+    if is_windows() {
+        let out = run_cmd_output("powershell", ["-NoProfile", "-Command", "(Get-Date).Hour"])
+        return std.num.parse_u64(out.trim()) ?? 12
+    }
+    let out = run_cmd_output("date", ["+%H"])
+    std.num.parse_u64(out.trim()) ?? 12
+}
+
+fn on_battery() -> bool needs { std.sys.Fs, std.sys.Process } {
+    if is_windows() || is_macos() { return false }
+    for name in ["BAT0", "BAT1", "BATT"] {
+        let path = "/sys/class/power_supply/${name}/status"
+        let text = try { std.sys.Fs.read_text(path)? } catch { _ => "" }
+        if text.trim() == "Discharging" { return true }
+        if text.len() > 0 { return false }
+    }
+    false
+}
+
+fn maybe_rotate(mut s: State)
+    needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock }
+{
+    if !s.store.auto_rotate { return }
+    let now = now_seconds()
+    let interval = (if s.store.rotate_hours > 0 { s.store.rotate_hours } else { 1 }) * 3600
+    if s.store.last_rotate > 0 && now < s.store.last_rotate + interval { return }
+    let hour = local_hour()
+    let from = s.store.rotate_from
+    let to = if s.store.rotate_to > 0 { s.store.rotate_to } else { 24 }
+    let in_window = if from <= to { hour >= from && hour < to } else { hour >= from || hour < to }
+    if !in_window { return }
+    if s.store.pause_on_battery && on_battery() { return }
+    let pool = match s.store.rotation_source {
+        "history" => s.store.history.clone()
+        "downloaded" => s.store.downloaded.clone()
+        _ => s.store.favorites.clone()
+    }
+    if pool.len() == 0 { return }
+    let ix = s.store.rotate_index % pool.len()
+    let w = pool[ix].clone()
+    s.store.last_rotate = now
+    s.store.rotate_index = ix + 1
+    save_store(s)
+    let path = download_wallpaper(mut s, w.clone())
+    if path.len() > 0 && set_wallpaper_file(mut s, path) {
+        push_front_unique(mut s.store.history, w, 200)
+        save_store(s)
+        s.status = "Auto-rotated wallpaper to ${w.id}"
+    }
+}
+
+// ---------- palette ----------
+
+fn light_theme(s: State) -> bool { s.store.theme == 0 }
+
+fn c_bg(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(232u8, 222u8, 208u8, 1.0) } else { ui.Color.srgb(13u8, 14u8, 18u8, 1.0) }
+}
+fn c_panel(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(248u8, 240u8, 228u8, 1.0) } else { ui.Color.srgb(25u8, 23u8, 27u8, 1.0) }
+}
+fn c_panel2(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(226u8, 210u8, 192u8, 1.0) } else { ui.Color.srgb(38u8, 34u8, 38u8, 1.0) }
+}
+fn c_ink(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(43u8, 30u8, 24u8, 1.0) } else { ui.Color.srgb(238u8, 228u8, 214u8, 1.0) }
+}
+fn c_muted(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(122u8, 96u8, 78u8, 1.0) } else { ui.Color.srgb(178u8, 160u8, 140u8, 1.0) }
+}
+fn c_accent(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(140u8, 16u8, 30u8, 1.0) } else { ui.Color.srgb(178u8, 22u8, 38u8, 1.0) }
+}
+fn c_accent2(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(96u8, 10u8, 24u8, 1.0) } else { ui.Color.srgb(104u8, 12u8, 26u8, 1.0) }
+}
+fn c_border(light: bool) -> ui.Color {
+    // Antique bronze, like the BloodLust frame.
+    if light { ui.Color.srgb(154u8, 112u8, 66u8, 1.0) } else { ui.Color.srgb(122u8, 86u8, 52u8, 1.0) }
+}
+fn c_gold(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(146u8, 104u8, 52u8, 1.0) } else { ui.Color.srgb(205u8, 166u8, 104u8, 1.0) }
+}
+fn c_blood(light: bool) -> ui.Color {
+    if light { ui.Color.srgb(160u8, 18u8, 32u8, 1.0) } else { ui.Color.srgb(205u8, 24u8, 42u8, 1.0) }
+}
+
+fn base_font(s: State) -> f32 {
+    let n = s.store.font_size
+    if n < 10 { 10.0 } else if n > 20 { 20.0 } else { n.to_f32() }
+}
+
+fn st_text(mut v: ui.View<Msg>, light: bool, size: f32, face: u8, muted: bool) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(if muted { c_muted(light) } else { c_ink(light) }),
+        font: ui.Font.sized(size, face),
+    })
+}
+
+fn st_panel(mut v: ui.View<Msg>, light: bool, radius: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(c_panel(light)),
+        gradient: .Some(ui.Gradient { from: c_panel2(light), to: c_panel(light), vertical: true, rim_alpha: 0.38 }),
+        border: .Some(c_border(light)),
+        hover_border: .Some(c_gold(light)),
+        border_w: 1.2,
+        radius,
+        radii: .Some(ui.CornerRadii { tl: radius, tr: 2.0, br: radius, bl: 2.0 }),
+        pad: ui.Insets.all(12.0),
+        shadow_blur: 12.0,
+        shadow_dy: 3.0,
+        shadow_alpha: 0.42,
+    })
+}
+
+fn st_card(mut v: ui.View<Msg>, light: bool, selected: bool) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(if selected { c_accent2(light) } else { c_panel(light) }),
+        hover_bg: .Some(c_panel2(light)),
+        border: .Some(if selected { c_gold(light) } else { c_border(light) }),
+        hover_border: .Some(c_gold(light)),
+        border_w: if selected { 2.0 } else { 1.2 },
+        radius: 8.0,
+        radii: .Some(ui.CornerRadii { tl: 12.0, tr: 2.0, br: 12.0, bl: 2.0 }),
+        gradient: .Some(ui.Gradient { from: c_panel2(light), to: c_panel(light), vertical: true, rim_alpha: 0.3 }),
+        pad: ui.Insets.all(8.0),
+        shadow_blur: 10.0,
+        shadow_dy: 3.0,
+        shadow_alpha: 0.4,
+    })
+}
+
+fn st_btn(mut v: ui.View<Msg>, light: bool, primary: bool, active: bool, size: f32) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(if primary || active { c_accent(light) } else { c_panel2(light) }),
+        gradient: .Some(ui.Gradient {
+            from: if primary || active { c_blood(light) } else { c_panel2(light) },
+            to: if primary || active { c_accent2(light) } else { c_panel(light) },
+            vertical: true,
+            rim_alpha: 0.45,
+        }),
+        hover_bg: .Some(if primary || active { c_accent2(light) } else { c_panel(light) }),
+        pressed_bg: .Some(c_accent2(light)),
+        border: .Some(if primary || active { c_gold(light) } else { c_border(light) }),
+        hover_border: .Some(c_gold(light)),
+        pressed_border: .Some(c_blood(light)),
+        border_w: 1.2,
+        color: .Some(if primary || active { ui.Color.srgb(252u8, 240u8, 230u8, 1.0) } else { c_ink(light) }),
+        hover_color: .Some(ui.Color.srgb(255u8, 244u8, 232u8, 1.0)),
+        font: ui.Font.sized(size, ui.FACE_USER),
+        radius: 4.0,
+        radii: .Some(ui.CornerRadii { tl: 9.0, tr: 2.0, br: 9.0, bl: 2.0 }),
+        shadow_blur: 8.0,
+        shadow_dy: 2.0,
+        shadow_alpha: 0.45,
+        pad: ui.Insets.xy(12.0, 7.0),
+    })
+}
+
+fn btn(mut v: ui.View<Msg>, s: State, key: str, label: str, primary: bool, move msg: Msg) {
+    let light = light_theme(s)
+    let style = st_btn(mut v, light, primary, false, base_font(s))
+    v.button_styled(key, label, style, move msg)
+}
+
+fn chip(mut v: ui.View<Msg>, s: State, key: str, label: str, active: bool, move msg: Msg) {
+    let light = light_theme(s)
+    let style = st_btn(mut v, light, false, active, base_font(s) - 1.0)
+    v.button_styled(key, label, style, move msg)
+}
+
+fn nav_btn(mut v: ui.View<Msg>, s: State, key: str, label: str, ix: u64) {
+    let light = light_theme(s)
+    let active = s.section == ix
+    let style = v.style(ui.Style {
+        bg: .Some(if active { c_accent2(light) } else { c_panel(light) }),
+        gradient: .Some(ui.Gradient {
+            from: if active { c_blood(light) } else { c_panel2(light) },
+            to: if active { c_accent2(light) } else { c_panel(light) },
+            vertical: true,
+            rim_alpha: 0.5,
+        }),
+        hover_bg: .Some(c_panel2(light)),
+        pressed_bg: .Some(c_accent2(light)),
+        border: .Some(if active { c_gold(light) } else { c_border(light) }),
+        hover_border: .Some(c_gold(light)),
+        pressed_border: .Some(c_blood(light)),
+        border_w: 1.2,
+        color: .Some(if active { ui.Color.srgb(252u8, 240u8, 230u8, 1.0) } else { c_ink(light) }),
+        hover_color: .Some(ui.Color.srgb(255u8, 244u8, 232u8, 1.0)),
+        font: ui.Font.sized(base_font(s) + 1.0, ui.FACE_USER),
+        radius: 4.0,
+        radii: .Some(ui.CornerRadii { tl: 10.0, tr: 2.0, br: 10.0, bl: 2.0 }),
+        shadow_blur: if active { 12.0 } else { 4.0 },
+        shadow_dy: 2.0,
+        shadow_alpha: if active { 0.55 } else { 0.25 },
+        pad: ui.Insets.xy(14.0, 9.0),
+    })
+    v.button_box(key, label, .Fill, .Fixed { pt: 40.0 }, style, Msg.Nav { ix })
+}
+
+fn field(mut v: ui.View<Msg>, s: State, key: str, label: str, value: str, kind: u64) {
+    let light = light_theme(s)
+    let label_style = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    let field_style = v.style(ui.Style {
+        bg: .Some(c_bg(light)),
+        gradient: .Some(ui.Gradient { from: c_panel(light), to: c_bg(light), vertical: true, rim_alpha: 0.3 }),
+        border: .Some(c_border(light)),
+        hover_border: .Some(c_gold(light)),
+        pressed_border: .Some(c_blood(light)),
+        border_w: 1.2,
+        color: .Some(c_ink(light)),
+        caret_ink: .Some(c_blood(light)),
+        font: ui.Font.sized(base_font(s), 0u8),
+        radius: 4.0,
+        radii: .Some(ui.CornerRadii { tl: 8.0, tr: 2.0, br: 8.0, bl: 2.0 }),
+        shadow_blur: 5.0,
+        shadow_dy: 1.0,
+        shadow_alpha: 0.3,
+        pad: ui.Insets.xy(10.0, 7.0),
+    })
+    v.col("${key}_wrap", ui.Box { gap: 4.0 }) { mut v =>
+        v.text("${key}_label", label, label_style)
+        v.field(key, label, value, ui.FieldSpec { style: field_style }, |move next| Msg.Field { kind, v: move next })
+    }
+}
+
+fn switch_row(mut v: ui.View<Msg>, s: State, key: str, label: str, checked: bool, kind: u64) {
+    ui.kit.switch(mut v, key, label, checked, Msg.Toggle { kind }, if light_theme(s) { .Light } else { .Dark })
+}
+
+fn ornament(mut v: ui.View<Msg>, s: State, key: str) {
+    let light = light_theme(s)
+    let line = v.style(ui.Style { bg: .Some(c_border(light)), radius: 1.0 })
+    let fine = v.style(ui.Style { bg: .Some(c_gold(light)), radius: 1.0, opacity: 0.55 })
+    let diamond = v.style(ui.Style {
+        color: .Some(c_gold(light)),
+        font: ui.Font.sized(11.0, ui.FACE_USER),
+    })
+    v.col(key, ui.Box { gap: 2.0 }) { mut v =>
+        v.row("${key}_main", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.rect("${key}_l", ui.Box { h: .Fixed { pt: 1.0 }, style: line })
+            v.text("${key}_d", "◆ ☾ ◆ ✦ ◆", diamond)
+            v.rect("${key}_r", ui.Box { h: .Fixed { pt: 1.0 }, style: line })
+        }
+        v.row("${key}_fine", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            v.rect("${key}_fl", ui.Box { h: .Fixed { pt: 1.0 }, style: fine })
+            v.space()
+            v.rect("${key}_fr", ui.Box { h: .Fixed { pt: 1.0 }, style: fine })
+        }
+    }
+}
+
+fn stained_glass(mut v: ui.View<Msg>, s: State, key: str) {
+    // A quiet stained-glass strip: burgundy, violet and old gold panes.
+    let light = light_theme(s)
+    let panes = [
+        ui.Color.srgb(112u8, 16u8, 34u8, 1.0),
+        ui.Color.srgb(74u8, 32u8, 96u8, 1.0),
+        c_gold(light),
+        ui.Color.srgb(168u8, 28u8, 48u8, 1.0),
+        ui.Color.srgb(46u8, 20u8, 64u8, 1.0),
+    ]
+    v.row(key, ui.Box { gap: 3.0 }) { mut v =>
+        let ix: u64 = 0
+        while ix < panes.len() {
+            let pane = v.style(ui.Style {
+                bg: .Some(panes[ix]),
+                gradient: .Some(ui.Gradient { from: panes[ix], to: c_bg(light), vertical: true, rim_alpha: 0.55 }),
+                border: .Some(c_gold(light)),
+                border_w: 1.0,
+                radius: 3.0,
+                radii: .Some(ui.CornerRadii { tl: 8.0, tr: 8.0, br: 1.0, bl: 1.0 }),
+                shadow_blur: 5.0,
+                shadow_dy: 1.0,
+                shadow_alpha: 0.35,
+            })
+            v.rect("${key}_${ix}", ui.Box { h: .Fixed { pt: 11.0 }, style: pane })
+            ix += 1
+        }
+    }
+}
+
+fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+fn stroke(ink: ui.Color, width: f32) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width, ink }
+}
+
+fn polar(cx: f32, cy: f32, r: f32, angle: f32) -> ui.canvas.Pt {
+    pt(cx + r * std.f32.cos(angle), cy + r * std.f32.sin(angle))
+}
+
+fn paint_rose(mut c: ui.canvas.Ctx, size: f32, light: bool) {
+    // Rose-window medallion: red stained-glass wedges in a bronze tracery.
+    let cx = size / 2.0
+    let cy = size / 2.0
+    let r = size / 2.0 - 8.0
+    let bronze = c_border(light)
+    let gold = c_gold(light)
+    let reds = [
+        ui.Color.srgb(150u8, 18u8, 34u8, 1.0),
+        ui.Color.srgb(104u8, 12u8, 28u8, 1.0),
+        ui.Color.srgb(190u8, 28u8, 46u8, 1.0),
+        ui.Color.srgb(76u8, 10u8, 24u8, 1.0),
+    ]
+    // Outer stained-glass wedges.
+    let i: u64 = 0
+    while i < 16 {
+        let a0 = i.to_f32() * std.f32.PI / 8.0
+        let a1 = (i + 1).to_f32() * std.f32.PI / 8.0
+        c.tri_solid(pt(cx, cy), polar(cx, cy, r, a0), polar(cx, cy, r, a1), reds[i % 4], 0u32)
+        i += 1
+    }
+    // Inner ring of smaller panes.
+    let j: u64 = 0
+    while j < 12 {
+        let a0 = j.to_f32() * std.f32.PI / 6.0 + 0.13
+        let a1 = (j + 1).to_f32() * std.f32.PI / 6.0 + 0.13
+        c.tri_solid(pt(cx, cy), polar(cx, cy, r * 0.62, a0), polar(cx, cy, r * 0.62, a1), reds[(j + 2) % 4], 0u32)
+        j += 1
+    }
+    // Dark centre.
+    let k: u64 = 0
+    while k < 24 {
+        let a0 = k.to_f32() * std.f32.PI / 12.0
+        let a1 = (k + 1).to_f32() * std.f32.PI / 12.0
+        c.tri_solid(pt(cx, cy), polar(cx, cy, r * 0.34, a0), polar(cx, cy, r * 0.34, a1), ui.Color.srgb(18u8, 14u8, 18u8, 1.0), 0u32)
+        k += 1
+    }
+    // Bronze tracery: rings and spokes.
+    c.arc(pt(cx, cy), r, 0.0, std.f32.PI * 2.0, stroke(bronze, 4.0))
+    c.arc(pt(cx, cy), r - 5.0, 0.0, std.f32.PI * 2.0, stroke(gold, 1.5))
+    c.arc(pt(cx, cy), r * 0.62, 0.0, std.f32.PI * 2.0, stroke(bronze, 3.0))
+    c.arc(pt(cx, cy), r * 0.34, 0.0, std.f32.PI * 2.0, stroke(gold, 2.5))
+    let s: u64 = 0
+    while s < 16 {
+        let a = s.to_f32() * std.f32.PI / 8.0
+        c.line(polar(cx, cy, r * 0.34, a), polar(cx, cy, r, a), stroke(bronze, 2.0))
+        s += 1
+    }
+    // Small outer spikes, like the reference frame ornaments.
+    let t: u64 = 0
+    while t < 8 {
+        let a = t.to_f32() * std.f32.PI / 4.0 + std.f32.PI / 8.0
+        c.line(polar(cx, cy, r + 1.0, a), polar(cx, cy, r + 7.0, a), stroke(gold, 2.0))
+        t += 1
+    }
+    // Fine detail: petal arcs, bronze rivets and a centre blood gem.
+    c.arc(pt(cx, cy), r * 0.8, 0.0, std.f32.PI * 2.0, stroke(gold, 1.0))
+    c.arc(pt(cx, cy), r * 0.48, 0.0, std.f32.PI * 2.0, stroke(bronze, 1.2))
+    let u: u64 = 0
+    while u < 16 {
+        let a = u.to_f32() * std.f32.PI / 8.0 + std.f32.PI / 16.0
+        let p = polar(cx, cy, r - 2.0, a)
+        c.arc(p, 2.0, 0.0, std.f32.PI * 2.0, stroke(gold, 2.0))
+        let q = polar(cx, cy, r * 0.62, a)
+        c.arc(q, 1.6, 0.0, std.f32.PI * 2.0, stroke(c_blood(light), 2.0))
+        u += 1
+    }
+    let gem = r * 0.13
+    c.tri_solid(pt(cx, cy - gem), pt(cx + gem * 0.72, cy), pt(cx, cy + gem), c_blood(light), 0u32)
+    c.tri_solid(pt(cx, cy - gem), pt(cx - gem * 0.72, cy), pt(cx, cy + gem), c_accent2(light), 0u32)
+    c.arc(pt(cx, cy), gem * 0.72, 0.0, std.f32.PI * 2.0, stroke(gold, 1.2))
+}
+
+fn rose_window(mut v: ui.View<Msg>, s: State, key: str, size: f32) {
+    let light = light_theme(s)
+    v.canvas(key, ui.Size { w: size, h: size }, |mut c, _| paint_rose(mut c, size, light))
+}
+
+fn paint_orb(mut c: ui.canvas.Ctx, size: f32, light: bool) {
+    // Blood orb in a spiked bronze ring, after the reference medallion.
+    let cx = size / 2.0
+    let cy = size / 2.0
+    let r = size / 2.0 - 9.0
+    let bronze = c_border(light)
+    let gold = c_gold(light)
+    let i: u64 = 0
+    while i < 36 {
+        let a0 = i.to_f32() * std.f32.PI / 18.0
+        let a1 = (i + 1).to_f32() * std.f32.PI / 18.0
+        c.tri(pt(cx, cy), polar(cx, cy, r, a0), polar(cx, cy, r, a1),
+            ui.Color.srgb(120u8, 14u8, 28u8, 1.0),
+            ui.Color.srgb(52u8, 6u8, 14u8, 1.0),
+            ui.Color.srgb(52u8, 6u8, 14u8, 1.0), 0u32)
+        i += 1
+    }
+    // Blood surface and glow.
+    c.arc(pt(cx, cy + r * 0.08), r * 0.92, std.f32.PI * 0.08, std.f32.PI * 0.92, stroke(c_blood(light), 5.0))
+    c.arc(pt(cx, cy), r * 0.72, std.f32.PI * 1.12, std.f32.PI * 1.62, stroke(ui.Color.srgb(255u8, 120u8, 130u8, 0.75), 3.0))
+    c.arc(pt(cx, cy), r, 0.0, std.f32.PI * 2.0, stroke(bronze, 4.0))
+    c.arc(pt(cx, cy), r + 4.0, 0.0, std.f32.PI * 2.0, stroke(gold, 1.5))
+    let t: u64 = 0
+    while t < 12 {
+        let a = t.to_f32() * std.f32.PI / 6.0
+        c.line(polar(cx, cy, r + 4.0, a), polar(cx, cy, r + 8.0, a), stroke(bronze, 2.0))
+        t += 1
+    }
+    // Crown spike at the top.
+    c.tri_solid(pt(cx - 7.0, cy - r - 4.0), pt(cx + 7.0, cy - r - 4.0), pt(cx, cy - r - 13.0), gold, 0u32)
+    // Fine detail: inner tracery ring, rivets, cardinal gems, crescent sheen.
+    c.arc(pt(cx, cy), r * 0.86, 0.0, std.f32.PI * 2.0, stroke(bronze, 1.2))
+    c.arc(pt(cx - r * 0.18, cy - r * 0.1), r * 0.58, std.f32.PI * 1.05, std.f32.PI * 1.55,
+        stroke(ui.Color.srgb(255u8, 170u8, 170u8, 0.55), 2.0))
+    let u: u64 = 0
+    while u < 12 {
+        let a = u.to_f32() * std.f32.PI / 6.0 + std.f32.PI / 12.0
+        let p = polar(cx, cy, r + 4.0, a)
+        c.arc(p, 1.7, 0.0, std.f32.PI * 2.0, stroke(gold, 2.0))
+        u += 1
+    }
+    let g: u64 = 0
+    while g < 4 {
+        let a = g.to_f32() * std.f32.PI / 2.0 + std.f32.PI / 4.0
+        let p = polar(cx, cy, r + 6.0, a)
+        c.tri_solid(pt(p.x, p.y - 4.0), pt(p.x + 3.0, p.y), pt(p.x, p.y + 4.0), c_blood(light), 0u32)
+        c.tri_solid(pt(p.x, p.y - 4.0), pt(p.x - 3.0, p.y), pt(p.x, p.y + 4.0), c_accent2(light), 0u32)
+        g += 1
+    }
+}
+
+fn blood_orb(mut v: ui.View<Msg>, s: State, key: str, size: f32) {
+    let light = light_theme(s)
+    v.canvas(key, ui.Size { w: size, h: size }, |mut c, _| paint_orb(mut c, size, light))
+}
+
+fn paint_corner(mut c: ui.canvas.Ctx, w: f32, h: f32, light: bool, flip: bool) {
+    let bronze = c_border(light)
+    let gold = c_gold(light)
+    let x0 = if flip { w - 2.0 } else { 2.0 }
+    let x1 = if flip { 2.0 } else { w - 2.0 }
+    let xm = w / 2.0
+    c.line(pt(x0, h - 3.0), pt(x1, h - 3.0), stroke(bronze, 2.0))
+    c.line(pt(x0, h - 7.0), pt(x1, h - 7.0), stroke(gold, 1.0))
+    c.line(pt(x0, 3.0), pt(x0, h - 3.0), stroke(bronze, 2.0))
+    c.line(pt(if flip { x0 - 4.0 } else { x0 + 4.0 }, 6.0), pt(if flip { x0 - 4.0 } else { x0 + 4.0 }, h - 7.0), stroke(gold, 1.0))
+    c.quad_bezier(pt(x0, h - 3.0), pt(xm, 0.0), pt(x1, h - 8.0), stroke(gold, 1.5))
+    c.quad_bezier(pt(x0, h - 7.0), pt(xm, 3.0), pt(x1, h - 11.0), stroke(bronze, 1.0))
+    c.arc(pt(xm, h / 2.0), 6.0, 0.0, std.f32.PI * 2.0, stroke(gold, 1.5))
+    c.arc(pt(xm, h / 2.0), 8.5, 0.0, std.f32.PI * 2.0, stroke(bronze, 1.0))
+    c.tri_solid(pt(xm, h / 2.0 - 5.0), pt(xm + 5.0, h / 2.0), pt(xm, h / 2.0 + 5.0), c_blood(light), 0u32)
+    c.tri_solid(pt(xm, h / 2.0 - 5.0), pt(xm - 5.0, h / 2.0), pt(xm, h / 2.0 + 5.0), c_accent2(light), 0u32)
+}
+
+fn corner_flourish(mut v: ui.View<Msg>, s: State, key: str, flip: bool) {
+    let light = light_theme(s)
+    v.canvas(key, ui.Size { w: 92.0, h: 26.0 }, |mut c, _| paint_corner(mut c, 92.0, 26.0, light, flip))
+}
+
+fn paint_texture(mut c: ui.canvas.Ctx, w: f32, h: f32, light: bool) {
+    // Very faint diamond lattice, like aged panel inlay.
+    c.set_clip(ui.Rect.new(0.0, 0.0, w, h))
+    let ink = ui.Color.srgb(205u8, 166u8, 104u8, 0.08)
+    let step = 18.0
+    let x = -h
+    while x < w {
+        c.line(pt(x, h), pt(x + h, 0.0), stroke(ink, 1.0))
+        c.line(pt(x, 0.0), pt(x + h, h), stroke(ink, 1.0))
+        x += step
+    }
+    c.line(pt(0.0, 1.0), pt(w, 1.0), stroke(c_border(light), 1.0))
+    c.line(pt(0.0, h - 1.0), pt(w, h - 1.0), stroke(c_border(light), 1.0))
+}
+
+fn texture_strip(mut v: ui.View<Msg>, s: State, key: str, w: f32) {
+    let light = light_theme(s)
+    v.canvas(key, ui.Size { w, h: 34.0 }, |mut c, _| paint_texture(mut c, w, 34.0, light))
+}
+
+fn current_items(s: State) -> Vec<Wallpaper> {
+    match s.section {
+        1 => s.store.favorites.clone()
+        2 => s.store.history.clone()
+        3 => s.store.downloaded.clone()
+        4 => s.collection_items.clone()
+        _ => s.items.clone()
+    }
+}
+
+fn section_title(s: State) -> str {
+    match s.section {
+        1 => "Favorites"
+        2 => "History"
+        3 => "Downloaded"
+        4 => "Collections"
+        5 => "Local library"
+        6 => "Settings"
+        7 => "About"
+        _ => "Browse wallpapers"
+    }
+}
+
+fn section_count(s: State) -> u64 {
+    match s.section {
+        0 => s.total
+        5 => s.local.len()
+        6 => 0
+        7 => 0
+        _ => current_items(s).len()
+    }
+}
+
+fn human_size(bytes: u64) -> str {
+    if bytes >= 1_048_576 {
+        let mb = bytes.to_f64() / 1_048_576.0
+        "${mb} MB"
+    } else if bytes >= 1024 {
+        "${bytes / 1024} KB"
+    } else {
+        "$bytes B"
+    }
+}
+
+fn card(mut v: ui.View<Msg>, s: State, w: Wallpaper, ix: u64) {
+    let light = light_theme(s)
+    let selected = s.has_selected && s.selected.id == w.id
+    let in_multi = s.selected_ids.contains(w.id)
+    let style = st_card(mut v, light, selected || in_multi)
+    let title_style = st_text(mut v, light, base_font(s), ui.FACE_USER, false)
+    let meta_style = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    let img_w = match s.store.card_size { 0 => 160.0, 2 => 320.0, _ => 208.0 }
+    let img_h = img_w * 0.625
+    if s.store.list_mode {
+        v.row("card_${ix}_${w.id}", ui.Box { gap: 12.0, style }) { mut v =>
+            v.on_click(Msg.Card { ix })
+            v.image("img_${ix}_${w.id}", ui.Size { w: 176.0, h: 110.0 }, thumb_image(s, w.id))
+            v.col("meta_${ix}_${w.id}", ui.Box { gap: 5.0 }) { mut v =>
+                v.text("id_${ix}_${w.id}", if in_multi { "✓ ${w.id}" } else { w.id.clone() }, title_style)
+                v.text("res_${ix}_${w.id}", "${w.resolution} · ${w.category} · ${w.purity}", meta_style)
+                v.text("stats_${ix}_${w.id}", "Views ${w.views} · Favorites ${w.favorites} · ${human_size(w.file_size)}", meta_style)
+                v.row("acts_${ix}_${w.id}", ui.Box { gap: 6.0 }) { mut v =>
+                    btn(mut v, s, "set_${ix}_${w.id}", "Set", true, Msg.CardAct { kind: 1, ix })
+                    btn(mut v, s, "dl_${ix}_${w.id}", "Download", false, Msg.CardAct { kind: 2, ix })
+                    btn(mut v, s, "fav_${ix}_${w.id}", if is_favorite(s, w.id) { "★" } else { "☆" }, false, Msg.CardAct { kind: 3, ix })
+                }
+            }
+        }
+    } else {
+        v.col("card_${ix}_${w.id}", ui.Box { gap: 6.0, style }) { mut v =>
+            v.on_click(Msg.Card { ix })
+            v.image("img_${ix}_${w.id}", ui.Size { w: img_w, h: img_h }, thumb_image(s, w.id))
+            v.row("head_${ix}_${w.id}", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+                v.text("id_${ix}_${w.id}", if in_multi { "✓ ${w.id}" } else { w.id.clone() }, title_style)
+                v.space()
+                v.text("pur_${ix}_${w.id}", w.purity, meta_style)
+            }
+            v.text("res_${ix}_${w.id}", "${w.resolution} · Views ${w.views} · ★ ${w.favorites}", meta_style)
+            v.row("acts_${ix}_${w.id}", ui.Box { gap: 6.0 }) { mut v =>
+                btn(mut v, s, "set_${ix}_${w.id}", "Set", true, Msg.CardAct { kind: 1, ix })
+                btn(mut v, s, "dl_${ix}_${w.id}", "Download", false, Msg.CardAct { kind: 2, ix })
+                btn(mut v, s, "fav_${ix}_${w.id}", if is_favorite(s, w.id) { "★" } else { "☆" }, false, Msg.CardAct { kind: 3, ix })
+            }
+        }
+    }
+}
+
+fn wallpaper_grid(mut v: ui.View<Msg>, s: State, key: str) {
+    let light = light_theme(s)
+    let items = current_items(s)
+    if items.len() == 0 {
+        let style = st_panel(mut v, light, 8.0)
+        let text_style = st_text(mut v, light, base_font(s), ui.FACE_USER, true)
+        v.col(key, ui.Box { h: .Fill, gap: 8.0, style, align: .Center, justify: .Center }) { mut v =>
+            v.text("${key}_empty", "Nothing here yet", text_style)
+            v.text("${key}_hint", "Search Wallhaven or pick another section.", text_style)
+        }
+        return
+    }
+    v.scroll(key, ui.Box { h: .Fill }) { mut v =>
+        if s.store.list_mode {
+            v.col("${key}_list", ui.Box { gap: 10.0 }) { mut v =>
+                let ix: u64 = 0
+                while ix < items.len() {
+                    card(mut v, s, items[ix].clone(), ix)
+                    ix += 1
+                }
+            }
+        } else {
+            match s.store.card_size {
+                0 => {
+                    v.grid("${key}_grid", ui.Box { gap: 12.0 }, [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]) { mut v =>
+                        let ix: u64 = 0
+                        while ix < items.len() {
+                            card(mut v, s, items[ix].clone(), ix)
+                            ix += 1
+                        }
+                    }
+                }
+                2 => {
+                    v.grid("${key}_grid", ui.Box { gap: 12.0 }, [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]) { mut v =>
+                        let ix: u64 = 0
+                        while ix < items.len() {
+                            card(mut v, s, items[ix].clone(), ix)
+                            ix += 1
+                        }
+                    }
+                }
+                _ => {
+                    v.grid("${key}_grid", ui.Box { gap: 12.0 }, [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]) { mut v =>
+                        let ix: u64 = 0
+                        while ix < items.len() {
+                            card(mut v, s, items[ix].clone(), ix)
+                            ix += 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sorting_label(value: str) -> str {
+    match value {
+        "relevance" => "Relevance"
+        "random" => "Random"
+        "views" => "Most views"
+        "favorites" => "Most favorites"
+        "toplist" => "Toplist"
+        "hot" => "Hot"
+        _ => "Newest"
+    }
+}
+
+fn browse_filters(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let f = s.store.filters
+    let style = st_panel(mut v, light, 8.0)
+    v.col("filters", ui.Box { gap: 9.0, style }) { mut v =>
+        v.row("filter_fields", ui.Box { gap: 10.0 }) { mut v =>
+            field(mut v, s, "query", "Search", f.query, 1)
+            field(mut v, s, "exclude", "Exclude tags", f.exclude_tags, 2)
+        }
+        v.row("filter_chips", ui.Box { gap: 6.0, align: .Center }) { mut v =>
+            chip(mut v, s, "cat_general", "General", f.general, Msg.Toggle { kind: 1 })
+            chip(mut v, s, "cat_anime", "Anime", f.anime, Msg.Toggle { kind: 2 })
+            chip(mut v, s, "cat_people", "People", f.people, Msg.Toggle { kind: 3 })
+            v.space()
+            chip(mut v, s, "pur_sfw", "SFW", f.sfw, Msg.Toggle { kind: 4 })
+            chip(mut v, s, "pur_sketchy", "Sketchy", f.sketchy, Msg.Toggle { kind: 5 })
+            chip(mut v, s, "pur_nsfw", "NSFW", f.nsfw, Msg.Toggle { kind: 6 })
+        }
+        v.row("filter_cycles", ui.Box { gap: 6.0 }) { mut v =>
+            btn(mut v, s, "cycle_sort", "Sort: ${sorting_label(f.sorting)}", false, Msg.Cycle { kind: 1 })
+            btn(mut v, s, "cycle_order", "Order: ${f.order}", false, Msg.Cycle { kind: 2 })
+            btn(mut v, s, "cycle_range", "Top: ${f.top_range}", false, Msg.Cycle { kind: 3 })
+            btn(mut v, s, "cycle_res", "At least: ${if f.atleast.len() > 0 { f.atleast.clone() } else { "Any".clone() }}", false, Msg.Cycle { kind: 4 })
+            btn(mut v, s, "cycle_ratio", "Ratio: ${if f.ratios.len() > 0 { f.ratios.clone() } else { "Any".clone() }}", false, Msg.Cycle { kind: 5 })
+            btn(mut v, s, "cycle_color", "Color: ${if f.color.len() > 0 { f.color.clone() } else { "Any".clone() }}", false, Msg.Cycle { kind: 6 })
+        }
+        v.row("filter_more", ui.Box { gap: 10.0 }) { mut v =>
+            field(mut v, s, "resolutions", "Resolutions", f.resolutions, 4)
+            field(mut v, s, "ratios", "Ratios", f.ratios, 5)
+            field(mut v, s, "seed", "Random seed", f.seed, 7)
+        }
+        v.row("saved_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            field(mut v, s, "saved_name", "Saved search name", s.saved_name, 8)
+            btn(mut v, s, "save_search", "Save search", false, Msg.Act { kind: 3, ix: 0 })
+            btn(mut v, s, "search_now", if s.busy { "Working..." } else { "Search" }, true, Msg.Act { kind: 1, ix: 0 })
+        }
+        if s.store.saved_searches.len() > 0 {
+            v.row("saved_list", ui.Box { gap: 6.0 }) { mut v =>
+                let ix: u64 = 0
+                while ix < s.store.saved_searches.len() && ix < 6 {
+                    btn(mut v, s, "saved_${ix}", s.store.saved_searches[ix].name, false, Msg.Act { kind: 4, ix })
+                    ix += 1
+                }
+            }
+        }
+    }
+}
+
+fn collections_view(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let style = st_panel(mut v, light, 8.0)
+    let text_style = st_text(mut v, light, base_font(s), 0u8, true)
+    v.col("collections_panel", ui.Box { gap: 9.0, style }) { mut v =>
+        v.row("remote_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            btn(mut v, s, "fetch_remote", "Fetch Wallhaven collections", true, Msg.Act { kind: 8, ix: 0 })
+            v.text("remote_hint", "Needs an API key in Settings.", text_style)
+        }
+        if s.remote.len() > 0 {
+            v.row("remote_list", ui.Box { gap: 6.0 }) { mut v =>
+                let ix: u64 = 0
+                while ix < s.remote.len() && ix < 8 {
+                    btn(mut v, s, "remote_${ix}", "${s.remote[ix].label} (${s.remote[ix].count})", false, Msg.Act { kind: 9, ix })
+                    ix += 1
+                }
+            }
+        }
+        v.row("local_collection_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            field(mut v, s, "collection_name", "New local collection", s.collection_name, 9)
+            btn(mut v, s, "create_collection", "Create", false, Msg.Act { kind: 11, ix: 0 })
+        }
+        if s.store.collections.len() > 0 {
+            v.row("local_collections", ui.Box { gap: 6.0 }) { mut v =>
+                let ix: u64 = 0
+                while ix < s.store.collections.len() && ix < 8 {
+                    btn(mut v, s, "collection_${ix}", "${s.store.collections[ix].name} (${s.store.collections[ix].wallpapers.len()})", false, Msg.Act { kind: 10, ix })
+                    ix += 1
+                }
+            }
+        }
+        if s.collection_title.len() > 0 {
+            v.text("collection_title", s.collection_title, text_style)
+        }
+    }
+    wallpaper_grid(mut v, s, "collections_grid")
+}
+
+fn local_view(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let style = st_panel(mut v, light, 8.0)
+    let text_style = st_text(mut v, light, base_font(s), 0u8, true)
+    v.col("local_panel", ui.Box { gap: 9.0, style }) { mut v =>
+        v.row("local_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            field(mut v, s, "library_dir", "Library folder", s.store.library_dir, 12)
+            btn(mut v, s, "scan_local", "Scan folder", true, Msg.Act { kind: 13, ix: 0 })
+        }
+        v.text("local_hint", "Non-recursive scan for jpg, jpeg, png, webp, bmp and gif.", text_style)
+    }
+    if s.local.len() == 0 {
+        let empty_style = st_panel(mut v, light, 8.0)
+        v.col("local_empty", ui.Box { h: .Fill, style: empty_style, align: .Center, justify: .Center }) { mut v =>
+            v.text("local_empty_text", "No local images loaded", text_style)
+        }
+        return
+    }
+    v.scroll("local_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.grid("local_grid", ui.Box { gap: 12.0 }, [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]) { mut v =>
+            let ix: u64 = 0
+            while ix < s.local.len() {
+                let item = s.local[ix].clone()
+                let card_style = st_card(mut v, light, false)
+                let name_style = st_text(mut v, light, base_font(s) - 1.0, ui.FACE_USER, false)
+                v.col("local_card_${ix}", ui.Box { gap: 6.0, style: card_style }) { mut v =>
+                    v.image("local_img_${ix}", ui.Size { w: 208.0, h: 130.0 }, thumb_image(s, "local:${item.path}"))
+                    v.text("local_name_${ix}", item.name, name_style)
+                    btn(mut v, s, "local_set_${ix}", "Set wallpaper", true, Msg.Act { kind: 14, ix })
+                }
+                ix += 1
+            }
+        }
+    }
+}
+
+fn settings_view(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let style = st_panel(mut v, light, 8.0)
+    let head = st_text(mut v, light, base_font(s) + 4.0, ui.FACE_USER, false)
+    let note = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    v.scroll("settings_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("settings_panel", ui.Box { gap: 12.0, style }) { mut v =>
+            v.text("settings_account", "Wallhaven account", head)
+            field(mut v, s, "api_key", "API key", s.store.api_key, 10)
+            v.text("api_note", "Stored in store.json. Blood has no DPAPI/keychain binding yet, so treat the file as private.", note)
+            ornament(mut v, s, "settings_orn1")
+            v.text("settings_files", "Files", head)
+            field(mut v, s, "download_dir", "Download folder (empty = Pictures/Wallina)", s.store.download_dir, 11)
+            field(mut v, s, "library_dir_s", "Local library folder", s.store.library_dir, 12)
+            field(mut v, s, "cache_mb", "Image cache limit (MB)", "${s.store.cache_limit_mb}", 13)
+            v.row("settings_file_btns", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "open_downloads", "Open download folder", false, Msg.Act { kind: 15, ix: 0 })
+                btn(mut v, s, "clear_cache", "Clear image cache", false, Msg.Act { kind: 16, ix: 0 })
+            }
+            ornament(mut v, s, "settings_orn2")
+            v.text("settings_look", "Appearance", head)
+            switch_row(mut v, s, "light_theme", "Light theme", light, 9)
+            switch_row(mut v, s, "list_mode", "List view", s.store.list_mode, 8)
+            v.row("settings_look_btns", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "cycle_card", "Card size: ${s.store.card_size}", false, Msg.Cycle { kind: 8 })
+                btn(mut v, s, "cycle_font", "Font size: ${s.store.font_size}", false, Msg.Cycle { kind: 9 })
+            }
+            ornament(mut v, s, "settings_orn3")
+            v.text("settings_wall", "Wallpaper", head)
+            v.row("settings_wall_btns", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "cycle_monitor", "Monitor: ${if s.store.target_monitor < 0 { "All".clone() } else { "${s.store.target_monitor + 1}" }}", false, Msg.Cycle { kind: 10 })
+                btn(mut v, s, "cycle_style", "Fit: ${s.store.wallpaper_style}", false, Msg.Cycle { kind: 11 })
+            }
+            v.text("monitor_note", "Per-monitor setting is not available in the Blood edition; wallpaper applies to all displays.", note)
+            ornament(mut v, s, "settings_orn4")
+            v.text("settings_rotate", "Auto-rotation", head)
+            switch_row(mut v, s, "auto_rotate", "Rotate wallpaper automatically", s.store.auto_rotate, 13)
+            v.row("rotate_fields", ui.Box { gap: 10.0 }) { mut v =>
+                field(mut v, s, "rotate_hours", "Every (hours)", "${s.store.rotate_hours}", 14)
+                field(mut v, s, "rotate_from", "From hour", "${s.store.rotate_from}", 15)
+                field(mut v, s, "rotate_to", "To hour", "${s.store.rotate_to}", 16)
+            }
+            btn(mut v, s, "cycle_source", "Source: ${s.store.rotation_source}", false, Msg.Cycle { kind: 12 })
+            switch_row(mut v, s, "pause_battery", "Pause on battery", s.store.pause_on_battery, 14)
+            ornament(mut v, s, "settings_orn5")
+            v.text("settings_app", "Application", head)
+            switch_row(mut v, s, "offline", "Offline mode (last results)", s.store.offline, 10)
+            switch_row(mut v, s, "close_tray", "Close to tray", s.store.close_to_tray, 11)
+            v.text("tray_note", "Blood pkg/ui has no tray yet; closing keeps the window open with a note instead of hiding it.", note)
+            switch_row(mut v, s, "autostart", "Start at login (window opens; no tray yet)", s.store.autostart, 12)
+        }
+    }
+}
+
+fn about_view(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let style = st_panel(mut v, light, 8.0)
+    let head = st_text(mut v, light, base_font(s) + 10.0, ui.FACE_USER, false)
+    let body = st_text(mut v, light, base_font(s), 0u8, false)
+    let note = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    v.scroll("about_scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("about_panel", ui.Box { gap: 12.0, style }) { mut v =>
+            v.text("about_title", "Wallina", head)
+            v.text("about_sub", "BLOOD EDITION · VERSION 0.4.0-blood-alt", note)
+            ornament(mut v, s, "about_orn")
+            v.text_box("about_body", "A light desktop wallpaper app connected to Wallhaven. Browse, filter, preview, download and set wallpapers, keep favorites, history, downloads and collections, and rotate from your own library.", .Fill, .Hug, body)
+            v.text_box("about_blood", "This edition is written in Blood 0.0.26 with its native pkg/ui. Blood is early pre-alpha: Windows support is experimental, TLS is unaudited, and there is no tray, installer or per-monitor wallpaper API yet.", .Fill, .Hug, note)
+            v.row("about_btns", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "open_website", "Website", false, Msg.Act { kind: 18, ix: 0 })
+                btn(mut v, s, "open_github", "GitHub", false, Msg.Act { kind: 19, ix: 0 })
+                btn(mut v, s, "open_issues", "Issues", false, Msg.Act { kind: 21, ix: 0 })
+            }
+            v.text("about_status", s.status, note)
+        }
+    }
+}
+
+fn inspector(mut v: ui.View<Msg>, s: State) {
+    let light = light_theme(s)
+    let panel = v.style(ui.Style {
+        bg: .Some(c_panel(light)),
+        gradient: .Some(ui.Gradient { from: c_panel2(light), to: c_panel(light), vertical: true, rim_alpha: 0.3 }),
+        border: .Some(c_gold(light)),
+        border_w: 1.0,
+        pad: ui.Insets.all(16.0),
+    })
+    let head = st_text(mut v, light, base_font(s) + 6.0, ui.FACE_USER, false)
+    let body = st_text(mut v, light, base_font(s) - 1.0, 0u8, false)
+    let note = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    v.col("inspector", ui.Box { w: .Fixed { pt: 292.0 }, h: .Fill, gap: 10.0, style: panel }) { mut v =>
+        v.text("inspector_title", "✦ Inspector", head)
+        v.row("inspector_rose_row", ui.Box { gap: 0.0, align: .Center }) { mut v =>
+            v.space()
+            rose_window(mut v, s, "inspector_rose", 196.0)
+            v.space()
+        }
+        stained_glass(mut v, s, "inspector_glass")
+        ornament(mut v, s, "inspector_orn")
+        if !s.has_selected {
+            v.text_box("inspector_empty", "Select a wallpaper to see its preview, details and actions here.", .Fill, .Hug, note)
+            v.space()
+            texture_strip(mut v, s, "inspector_texture", 260.0)
+            ornament(mut v, s, "inspector_foot")
+        } else {
+            let w = s.selected
+            v.scroll("inspector_scroll", ui.Box { h: .Fill }) { mut v =>
+                v.col("inspector_body", ui.Box { gap: 8.0 }) { mut v =>
+                    v.image("preview", ui.Size { w: 268.0, h: 168.0 }, s.preview.image_id)
+                    v.text("inspector_id", w.id, head)
+                    v.text("inspector_res", "${w.resolution} · ratio ${w.ratio}", body)
+                    v.text("inspector_meta", "${w.category} · ${w.purity} · ${human_size(w.file_size)}", note)
+                    v.text("inspector_stats", "Views ${w.views} · Favorites ${w.favorites}", note)
+                    if w.created_at.len() > 0 {
+                        v.text("inspector_created", "Created ${w.created_at}", note)
+                    }
+                    if w.colors.len() > 0 {
+                        v.text_box("inspector_colors", "Colors: ${std.text.join(w.colors, "  ")}", .Fill, .Hug, note)
+                    }
+                    if w.tags.len() > 0 {
+                        let names: Vec<str> = []
+                        for tag in w.tags { names.push(tag.name.clone()) }
+                        v.text_box("inspector_tags", "Tags: ${std.text.join(names, ", ")}", .Fill, .Hug, note)
+                    }
+                    if w.source.len() > 0 {
+                        v.text_box("inspector_source", "Source: ${w.source}", .Fill, .Hug, note)
+                    }
+                }
+            }
+            btn(mut v, s, "inspector_set", "Set wallpaper", true, Msg.Act { kind: 22, ix: 0 })
+            v.row("inspector_row1", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "inspector_dl", "Download", false, Msg.Act { kind: 23, ix: 0 })
+                btn(mut v, s, "inspector_fav", if is_favorite(s, w.id) { "★ Favorite" } else { "☆ Favorite" }, false, Msg.Act { kind: 24, ix: 0 })
+            }
+            btn(mut v, s, "inspector_collection", "Add to collection", false, Msg.Act { kind: 25, ix: 0 })
+            v.row("inspector_row2", ui.Box { gap: 8.0 }) { mut v =>
+                btn(mut v, s, "inspector_copy", "Copy link", false, Msg.Act { kind: 26, ix: 0 })
+                btn(mut v, s, "inspector_open", "Wallhaven", false, Msg.Act { kind: 27, ix: 0 })
+                btn(mut v, s, "inspector_close", "Close", false, Msg.Act { kind: 28, ix: 0 })
+            }
+        }
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let light = light_theme(s)
+    let root_style = v.style(ui.Style {
+        bg: .Some(c_bg(light)),
+        gradient: .Some(ui.Gradient { from: c_panel2(light), to: c_bg(light), vertical: true, rim_alpha: 0.55 }),
+        border: .Some(c_gold(light)),
+        border_w: 2.0,
+        radius: 6.0,
+        radii: .Some(ui.CornerRadii { tl: 14.0, tr: 4.0, br: 14.0, bl: 4.0 }),
+        pad: ui.Insets.all(10.0),
+        shadow_blur: 18.0,
+        shadow_dy: 4.0,
+        shadow_alpha: 0.5,
+    })
+    let sidebar_style = v.style(ui.Style {
+        bg: .Some(c_panel(light)),
+        gradient: .Some(ui.Gradient { from: c_panel2(light), to: c_panel(light), vertical: true, rim_alpha: 0.4 }),
+        border: .Some(c_border(light)),
+        border_w: 1.0,
+        radius: 6.0,
+        radii: .Some(ui.CornerRadii { tl: 12.0, tr: 3.0, br: 12.0, bl: 3.0 }),
+        pad: ui.Insets.all(16.0),
+    })
+    let logo_style = st_text(mut v, light, 27.0, ui.FACE_USER, false)
+    let sub_style = st_text(mut v, light, 10.0, 0u8, true)
+    let head_style = st_text(mut v, light, base_font(s) + 12.0, ui.FACE_USER, false)
+    let count_style = st_text(mut v, light, base_font(s) - 1.0, 0u8, true)
+    let status_style = st_text(mut v, light, base_font(s) - 2.0, 0u8, true)
+    v.col("root", ui.Box { h: .Fill, gap: 8.0, style: root_style }) { mut v =>
+        v.row("title_bar", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            corner_flourish(mut v, s, "corner_left", false)
+            v.space()
+            v.text("logo", "☾  Wallina  ✦", logo_style)
+            v.space()
+            corner_flourish(mut v, s, "corner_right", true)
+        }
+        v.row("body", ui.Box { h: .Fill, gap: 10.0 }) { mut v =>
+        v.col("sidebar", ui.Box { w: .Fixed { pt: 204.0 }, h: .Fill, gap: 8.0, style: sidebar_style }) { mut v =>
+            v.row("sidebar_rose_row", ui.Box { gap: 0.0, align: .Center }) { mut v =>
+                v.space()
+                rose_window(mut v, s, "sidebar_rose", 76.0)
+                v.space()
+            }
+            v.text("logo_sub", "✦  B L O O D   E D I T I O N  ✦", sub_style)
+            ornament(mut v, s, "sidebar_orn")
+            nav_btn(mut v, s, "nav_browse", "☾  Browse", 0)
+            nav_btn(mut v, s, "nav_favorites", "✦  Favorites", 1)
+            nav_btn(mut v, s, "nav_history", "◐  History", 2)
+            nav_btn(mut v, s, "nav_downloaded", "↓  Downloaded", 3)
+            nav_btn(mut v, s, "nav_collections", "◆  Collections", 4)
+            nav_btn(mut v, s, "nav_local", "⌂  Local library", 5)
+            nav_btn(mut v, s, "nav_settings", "⚙  Settings", 6)
+            nav_btn(mut v, s, "nav_about", "✧  About", 7)
+            v.space()
+            texture_strip(mut v, s, "sidebar_texture", 172.0)
+            ornament(mut v, s, "sidebar_foot")
+            v.text_box("sidebar_status", s.status, .Fill, .Hug, status_style)
+            btn(mut v, s, "quit", "Quit", false, Msg.Quit)
+        }
+        v.col("main", ui.Box { h: .Fill, gap: 10.0, pad: ui.Insets.all(14.0) }) { mut v =>
+            v.row("header", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+                blood_orb(mut v, s, "header_orb", 72.0)
+                v.col("header_text", ui.Box { w: .Fixed { pt: 290.0 }, gap: 3.0 }) { mut v =>
+                    v.text("section_title", section_title(s), head_style)
+                    if section_count(s) > 0 {
+                        v.text("section_count", "${section_count(s)} wallpapers", count_style)
+                    }
+                }
+                v.space()
+                if s.section == 0 {
+                    chip(mut v, s, "multi_chip", "Multi-select", s.multi, Msg.Toggle { kind: 7 })
+                    if s.multi {
+                        btn(mut v, s, "batch_dl", "Download ${s.selected_ids.len()}", true, Msg.Act { kind: 6, ix: 0 })
+                        btn(mut v, s, "clear_sel", "Clear", false, Msg.Act { kind: 7, ix: 0 })
+                    }
+                }
+                chip(mut v, s, "list_chip", "List", s.store.list_mode, Msg.Toggle { kind: 8 })
+                chip(mut v, s, "grid_chip", "Grid", !s.store.list_mode, Msg.Toggle { kind: 8 })
+            }
+            ornament(mut v, s, "main_orn")
+            match s.section {
+                0 => {
+                    browse_filters(mut v, s)
+                    wallpaper_grid(mut v, s, "browse_grid")
+                    v.row("browse_footer", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                        v.text("page_info", "Page ${s.page} of ${s.last_page}", count_style)
+                        v.space()
+                        btn(mut v, s, "load_more", "Load more", false, Msg.Act { kind: 2, ix: 0 })
+                    }
+                }
+                3 => {
+                    v.row("downloads_row", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                        btn(mut v, s, "open_downloads_main", "Open download folder", false, Msg.Act { kind: 15, ix: 0 })
+                        v.text("downloads_hint", "Downloaded wallpapers are kept here, newest first.", count_style)
+                    }
+                    wallpaper_grid(mut v, s, "downloaded_grid")
+                }
+                4 => collections_view(mut v, s)
+                5 => local_view(mut v, s)
+                6 => settings_view(mut v, s)
+                7 => about_view(mut v, s)
+                _ => wallpaper_grid(mut v, s, "section_grid")
+            }
+        }
+        inspector(mut v, s)
+        }
+    }
+}
+
+// ---------- actions ----------
+
+fn toggle_favorite(mut s: State, w: Wallpaper) needs { std.sys.Fs, std.sys.Env } {
+    if is_favorite(s, w.id) {
+        let kept: Vec<Wallpaper> = []
+        for item in s.store.favorites {
+            if item.id != w.id { kept.push(item.clone()) }
+        }
+        s.store.favorites = move kept
+        s.status = "Removed ${w.id} from favorites"
+    } else {
+        push_front_unique(mut s.store.favorites, w.clone(), 1000)
+        s.status = "Added ${w.id} to favorites"
+    }
+    save_store(s)
+}
+
+fn do_search(mut s: State, append: bool)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    let f = s.store.filters
+    if !f.general && !f.anime && !f.people {
+        s.status = "Select at least one category"
+        return
+    }
+    if !f.sfw && !f.sketchy && !f.nsfw {
+        s.status = "Select at least one purity level"
+        return
+    }
+    if f.nsfw && s.store.api_key.trim().len() == 0 {
+        s.status = "NSFW needs a Wallhaven API key; add it in Settings"
+        return
+    }
+    if s.store.offline && !append {
+        s.items = s.store.last_results.clone()
+        s.total = s.store.last_total
+        s.status = "Offline: showing ${s.items.len()} saved results"
+        load_thumbs(mut s, s.items.clone())
+        return
+    }
+    s.store.filters.page = if append { s.page + 1 } else { 1 }
+    let url = filters_url(s.store.filters, s.store.api_key)
+    match http_get(url, 8_388_608) {
+        .Some(resp) => {
+            if resp.status < 200 || resp.status > 299 {
+                s.status = "Wallhaven error (HTTP ${resp.status})"
+                return
+            }
+            let parsed = try { resp.json<SearchResponse>()? } catch { _ => {
+                s.status = "Could not parse Wallhaven response"
+                return
+            } }
+            let fresh = parsed.data.clone()
+            if append {
+                for w in fresh { s.items.push(w.clone()) }
+            } else {
+                s.items = fresh.clone()
+            }
+            s.total = parsed.meta.total
+            s.page = if parsed.meta.current_page > 0 { parsed.meta.current_page } else { s.store.filters.page }
+            s.last_page = if parsed.meta.last_page > 0 { parsed.meta.last_page } else { s.page }
+            if parsed.meta.seed is .Some(seed) {
+                s.store.filters.seed = seed.clone()
+            }
+            s.store.last_results = s.items.clone()
+            s.store.last_total = s.total
+            s.store.last_page = s.page
+            save_store(s)
+            s.status = "Found ${s.total} wallpapers"
+            load_thumbs(mut s, fresh)
+        }
+        .None => {
+            s.status = "Network error while searching Wallhaven"
+        }
+    }
+}
+
+fn do_preview(mut s: State)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    if !s.has_selected { return }
+    let w = s.selected.clone()
+    if s.preview.id == w.id && s.preview.pixels.len() > 0 { return }
+    let dir = join_path(cache_dir(), "full")
+    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+    let path = join_path(dir, "${sanitize_id(w.id)}.jpg")
+    let bytes: Vec<u8> = []
+    let cached = try { std.sys.Fs.read(path)? } catch { _ => [] }
+    if cached.len() > 0 {
+        bytes = move cached
+    } else {
+        let url = if w.thumbs.original.len() > 0 { w.thumbs.original.clone() } else { w.path.clone() }
+        match http_get(url, 16_777_216) {
+            .Some(resp) => {
+                if resp.status >= 200 && resp.status <= 299 {
+                    bytes = resp.body.clone()
+                    let _ = try { std.sys.Fs.write_atomic(path, bytes.view_of())? } catch { _ => () }
+                }
+            }
+            .None => {}
+        }
+    }
+    if bytes.len() == 0 { return }
+    match decode_thumb(bytes.view_of(), 640u32, 400u32) {
+        .Some(thumb) => {
+            let t = move thumb
+            t.id = w.id.clone()
+            s.preview = move t
+        }
+        .None => {}
+    }
+}
+
+fn do_set_wallpaper(mut s: State, w: Wallpaper)
+    needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Process }
+{
+    let path = download_wallpaper(mut s, w.clone())
+    if path.len() == 0 { return }
+    if set_wallpaper_file(mut s, path) {
+        push_front_unique(mut s.store.history, w.clone(), 200)
+        s.store.active_title = w.id.clone()
+        s.store.active_meta = w.resolution.clone()
+        save_store(s)
+        s.status = "Wallpaper set: ${w.id}"
+    }
+}
+
+fn do_download(mut s: State, w: Wallpaper)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    let path = download_wallpaper(mut s, w.clone())
+    if path.len() > 0 {
+        s.status = "Downloaded ${w.id} to ${path}"
+    }
+}
+
+fn do_batch_download(mut s: State)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    let done: u64 = 0
+    for id in s.selected_ids {
+        for w in s.items {
+            if w.id == id {
+                let path = download_wallpaper(mut s, w.clone())
+                if path.len() > 0 { done += 1 }
+            }
+        }
+    }
+    s.status = "Downloaded $done wallpapers"
+    s.selected_ids.clear()
+    s.multi = false
+}
+
+fn do_fetch_remote(mut s: State)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    if s.store.api_key.trim().len() == 0 {
+        s.status = "Add a Wallhaven API key in Settings first"
+        return
+    }
+    if s.store.username.trim().len() == 0 {
+        let url = "https://wallhaven.cc/api/v1/settings?apikey=${enc(s.store.api_key.trim())}"
+        match http_get(url, 1_048_576) {
+            .Some(resp) => {
+                let parsed = try { resp.json<SettingsResponse>()? } catch { _ => SettingsResponse {} }
+                if parsed.data.username.len() > 0 {
+                    s.store.username = parsed.data.username.clone()
+                    save_store(s)
+                }
+            }
+            .None => {}
+        }
+    }
+    if s.store.username.trim().len() == 0 {
+        s.status = "Could not read Wallhaven username"
+        return
+    }
+    let url = "https://wallhaven.cc/api/v1/collections/${enc(s.store.username.trim())}?apikey=${enc(s.store.api_key.trim())}"
+    match http_get(url, 4_194_304) {
+        .Some(resp) => {
+            if resp.status < 200 || resp.status > 299 {
+                s.status = "Collections error (HTTP ${resp.status})"
+                return
+            }
+            let parsed = try { resp.json<CollectionsResponse>()? } catch { _ => {
+                s.status = "Could not parse collections"
+                return
+            } }
+            s.remote = parsed.data.clone()
+            s.status = "Found ${s.remote.len()} Wallhaven collections"
+        }
+        .None => {
+            s.status = "Network error while fetching collections"
+        }
+    }
+}
+
+fn do_open_remote(mut s: State, ix: u64)
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    if ix >= s.remote.len() { return }
+    let collection = s.remote[ix].clone()
+    let url = "https://wallhaven.cc/api/v1/collections/${enc(s.store.username.trim())}/${collection.id}?apikey=${enc(s.store.api_key.trim())}&page=1"
+    match http_get(url, 8_388_608) {
+        .Some(resp) => {
+            if resp.status < 200 || resp.status > 299 {
+                s.status = "Collection error (HTTP ${resp.status})"
+                return
+            }
+            let parsed = try { resp.json<SearchResponse>()? } catch { _ => {
+                s.status = "Could not parse collection"
+                return
+            } }
+            s.items = parsed.data.clone()
+            s.total = parsed.meta.total
+            s.page = 1
+            s.last_page = if parsed.meta.last_page > 0 { parsed.meta.last_page } else { 1 }
+            s.section = 0
+            s.status = "Collection ${collection.label}: ${s.items.len()} wallpapers"
+            load_thumbs(mut s, s.items.clone())
+        }
+        .None => {
+            s.status = "Network error while opening collection"
+        }
+    }
+}
+
+fn is_image_name(name: str) -> bool {
+    let ext = extension_of(name)
+    ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp" || ext == "bmp" || ext == "gif"
+}
+
+fn do_scan_local(mut s: State)
+    needs { std.sys.Fs, std.sys.Env }
+{
+    let dir = s.store.library_dir.trim()
+    if dir.len() == 0 {
+        s.status = "Enter a library folder first"
+        return
+    }
+    let entries = try { std.sys.Fs.list(dir)? } catch { _ => {
+        s.status = "Could not read folder ${dir}"
+        return
+    } }
+    s.local.clear()
+    for entry in entries {
+        if entry.kind is .File && is_image_name(entry.name) {
+            s.local.push(LocalItem { name: entry.name.clone(), path: join_path(dir, entry.name) })
+        }
+    }
+    // Decode thumbnails for the first page of local images.
+    let ix: u64 = 0
+    while ix < s.local.len() && ix < 80 {
+        let item = s.local[ix].clone()
+        let id = "local:${item.path}"
+        if thumb_index(s, id) is .None {
+            let bytes = try { std.sys.Fs.read(item.path)? } catch { _ => [] }
+            if bytes.len() > 0 && bytes.len() <= 33_554_432 {
+                match decode_thumb(bytes.view_of(), 320u32, 200u32) {
+                    .Some(thumb) => {
+                        let t = move thumb
+                        t.id = id.clone()
+                        s.thumbs.push(move t)
+                    }
+                    .None => {}
+                }
+            }
+        }
+        ix += 1
+    }
+    save_store(s)
+    s.status = "Found ${s.local.len()} local images"
+}
+
+fn do_clear_cache(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    let root = cache_dir()
+    let removed: u64 = 0
+    for sub in ["thumbs", "full"] {
+        let dir = join_path(root, sub)
+        let entries = try { std.sys.Fs.list(dir)? } catch { _ => [] }
+        for entry in entries {
+            if entry.kind is .File {
+                let ok = try { std.sys.Fs.remove(join_path(dir, entry.name))?; true } catch { _ => false }
+                if ok { removed += 1 }
+            }
+        }
+    }
+    s.thumbs.clear()
+    s.preview = Thumb {}
+    s.status = "Cleared $removed cached images"
+}
+
+fn copy_text(mut s: State, text: str) needs { std.sys.Process, std.sys.Env } {
+    // No clipboard API is exposed by ui.app in Blood 0.0.26. Only copy a
+    // plain HTTPS link, so the Windows/macOS command strings below cannot
+    // be broken out of by a hostile URL from the API response.
+    if !text.starts_with("https://") || text.contains("'") || text.contains("\"") ||
+        text.contains("\\") || text.contains(" ") || text.contains("\n") {
+        s.status = "Link: ${text}"
+        return
+    }
+    let ok = if is_windows() {
+        run_cmd("powershell", ["-NoProfile", "-Command", "Set-Clipboard -Value '${text}'"])
+    } else if is_macos() {
+        let script = "set the clipboard to \"${text}\""
+        run_cmd("osascript", ["-e", script])
+    } else {
+        run_cmd("wl-copy", [text.clone()]) || run_cmd("xclip", ["-selection", "clipboard", text.clone()]) ||
+            run_cmd("xsel", ["--clipboard", "--input", text.clone()])
+    }
+    s.status = if ok { "Link copied" } else { "Clipboard tool not found; link: ${text}" }
+}
+
+fn cycle_next(current: str, values: Vec<str>) -> str {
+    let ix: u64 = 0
+    while ix < values.len() {
+        if values[ix] == current {
+            return values[(ix + 1) % values.len()].clone()
+        }
+        ix += 1
+    }
+    if values.len() > 0 { values[0].clone() } else { current.clone() }
+}
+
+fn parse_num(text: str, fallback: u64) -> u64 {
+    std.num.parse_u64(text.trim()) ?? fallback
+}
+
+fn schedule(mut cmds: ui.Cmds<Msg>, kind: u64, ix: u64) {
+    cmds.after(std.time.Duration { ns: 40_000_000 }, Msg.Do { kind, ix })
+}
+
+fn on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>)
+    needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock }
+{
+    match move msg {
+        Msg.Quit => {
+            save_store(s)
+            cmds.quit()
+        }
+        Msg.Close => {
+            if s.store.close_to_tray {
+                s.status = "Tray is unavailable in the Blood edition; use Quit to exit"
+            } else {
+                save_store(s)
+                cmds.quit()
+            }
+        }
+        Msg.Tick => {
+            s.ticks += 1
+            if !s.started {
+                s.started = true
+                if s.store.offline && s.items.len() > 0 {
+                    load_thumbs(mut s, s.items.clone())
+                    s.status = "Offline: showing ${s.items.len()} saved results"
+                } else if !s.busy {
+                    s.busy = true
+                    s.status = "Searching Wallhaven..."
+                    schedule(mut cmds, 1, 0)
+                }
+                prune_cache(mut s)
+            }
+            if s.ticks % 60 == 0 {
+                maybe_rotate(mut s)
+            }
+        }
+        Msg.Nav { ix } => {
+            s.section = ix
+            if ix == 5 && s.local.len() == 0 && s.store.library_dir.trim().len() > 0 && !s.busy {
+                s.busy = true
+                s.status = "Scanning local library..."
+                schedule(mut cmds, 13, 0)
+            }
+            if ix != 0 && ix != 4 && ix != 5 && ix != 6 && ix != 7 {
+                load_thumbs(mut s, current_items(s))
+            }
+        }
+        Msg.Field { kind, v } => {
+            match kind {
+                1 => s.store.filters.query = move v
+                2 => s.store.filters.exclude_tags = move v
+                3 => s.store.filters.atleast = move v
+                4 => s.store.filters.resolutions = move v
+                5 => s.store.filters.ratios = move v
+                6 => s.store.filters.color = move v
+                7 => s.store.filters.seed = move v
+                8 => s.saved_name = move v
+                9 => s.collection_name = move v
+                10 => {
+                    s.store.api_key = move v
+                    if s.store.api_key.trim().len() > 0 { s.protected_api_key = "" }
+                }
+                11 => s.store.download_dir = move v
+                12 => s.store.library_dir = move v
+                13 => s.store.cache_limit_mb = parse_num(v, s.store.cache_limit_mb)
+                14 => s.store.rotate_hours = parse_num(v, s.store.rotate_hours)
+                15 => s.store.rotate_from = parse_num(v, s.store.rotate_from)
+                16 => s.store.rotate_to = parse_num(v, s.store.rotate_to)
+                _ => {}
+            }
+            save_store(s)
+        }
+        Msg.Toggle { kind } => {
+            match kind {
+                1 => s.store.filters.general = !s.store.filters.general
+                2 => s.store.filters.anime = !s.store.filters.anime
+                3 => s.store.filters.people = !s.store.filters.people
+                4 => s.store.filters.sfw = !s.store.filters.sfw
+                5 => s.store.filters.sketchy = !s.store.filters.sketchy
+                6 => s.store.filters.nsfw = !s.store.filters.nsfw
+                7 => {
+                    s.multi = !s.multi
+                    if !s.multi { s.selected_ids.clear() }
+                }
+                8 => s.store.list_mode = !s.store.list_mode
+                9 => s.store.theme = if s.store.theme == 0 { 1 } else { 0 }
+                10 => s.store.offline = !s.store.offline
+                11 => s.store.close_to_tray = !s.store.close_to_tray
+                12 => {
+                    let next = !s.store.autostart
+                    if set_autostart(mut s, next) {
+                        s.store.autostart = next
+                        s.status = if next { "Autostart enabled" } else { "Autostart disabled" }
+                    }
+                }
+                13 => s.store.auto_rotate = !s.store.auto_rotate
+                14 => s.store.pause_on_battery = !s.store.pause_on_battery
+                _ => {}
+            }
+            save_store(s)
+        }
+        Msg.Cycle { kind } => {
+            match kind {
+                1 => s.store.filters.sorting = cycle_next(s.store.filters.sorting, ["date_added", "relevance", "random", "views", "favorites", "toplist", "hot"])
+                2 => s.store.filters.order = cycle_next(s.store.filters.order, ["desc", "asc"])
+                3 => s.store.filters.top_range = cycle_next(s.store.filters.top_range, ["1d", "3d", "1w", "1M", "3M", "6M", "1y"])
+                4 => s.store.filters.atleast = cycle_next(s.store.filters.atleast, ["", "1280x720", "1366x768", "1600x900", "1920x1080", "1920x1200", "2560x1440", "2560x1600", "3440x1440", "3840x2160", "5120x2880", "1080x1920", "1440x2560"])
+                5 => s.store.filters.ratios = cycle_next(s.store.filters.ratios, ["", "16x9", "16x10", "21x9", "32x9", "4x3", "5x4", "1x1", "9x16", "10x16", "9x21"])
+                6 => s.store.filters.color = cycle_next(s.store.filters.color, ["", "660000", "990000", "cc0000", "cc3333", "ea4c88", "993399", "663399", "333399", "0066cc", "0099cc", "66cccc", "77cc33", "669900", "336600", "666600", "999900", "cccc33", "ffff00", "ffcc33", "ff9900", "ff6600", "cc6633", "996633", "663300", "000000", "999999", "cccccc", "ffffff", "424153"])
+                8 => s.store.card_size = (s.store.card_size + 1) % 3
+                9 => s.store.font_size = if s.store.font_size >= 18 { 11 } else { s.store.font_size + 1 }
+                10 => s.store.target_monitor = if s.store.target_monitor >= 3 { -1 } else { s.store.target_monitor + 1 }
+                11 => s.store.wallpaper_style = (s.store.wallpaper_style + 1) % 6
+                12 => s.store.rotation_source = cycle_next(s.store.rotation_source, ["favorites", "history", "downloaded"])
+                _ => {}
+            }
+            save_store(s)
+        }
+        Msg.Card { ix } => {
+            let items = current_items(s)
+            if ix < items.len() {
+                let w = items[ix].clone()
+                if s.multi {
+                    if s.selected_ids.contains(w.id) {
+                        let kept: Vec<str> = []
+                        for id in s.selected_ids {
+                            if id != w.id { kept.push(id.clone()) }
+                        }
+                        s.selected_ids = move kept
+                    } else {
+                        s.selected_ids.push(w.id.clone())
+                    }
+                } else {
+                    s.selected = w.clone()
+                    s.has_selected = true
+                    if !s.busy {
+                        s.busy = true
+                        schedule(mut cmds, 31, 0)
+                    }
+                }
+            }
+        }
+        Msg.CardAct { kind, ix } => {
+            let items = current_items(s)
+            if ix < items.len() {
+                let w = items[ix].clone()
+                s.selected = w.clone()
+                s.has_selected = true
+                if kind == 3 {
+                    toggle_favorite(mut s, w)
+                } else if !s.busy {
+                    s.busy = true
+                    s.status = "Working..."
+                    schedule(mut cmds, if kind == 1 { 101 } else { 102 }, ix)
+                }
+            }
+        }
+        Msg.Act { kind, ix } => {
+            match kind {
+                3 => {
+                    let name = if s.saved_name.trim().len() > 0 { s.saved_name.trim().clone() } else { "Search ${s.store.saved_searches.len() + 1}" }
+                    s.store.saved_searches.push(SavedSearch { name: name.clone(), filters: s.store.filters.clone() })
+                    s.saved_name = ""
+                    save_store(s)
+                    s.status = "Saved search ${name}"
+                }
+                4 => {
+                    if ix < s.store.saved_searches.len() && !s.busy {
+                        s.store.filters = s.store.saved_searches[ix].filters.clone()
+                        s.section = 0
+                        s.busy = true
+                        s.status = "Searching Wallhaven..."
+                        schedule(mut cmds, 1, 0)
+                    }
+                }
+                7 => {
+                    s.selected_ids.clear()
+                    s.status = "Selection cleared"
+                }
+                10 => {
+                    if ix < s.store.collections.len() {
+                        s.collection_items = s.store.collections[ix].wallpapers.clone()
+                        s.collection_title = s.store.collections[ix].name.clone()
+                        load_thumbs(mut s, s.collection_items.clone())
+                    }
+                }
+                11 => {
+                    let name = if s.collection_name.trim().len() > 0 { s.collection_name.trim().clone() } else { "My collection" }
+                    s.store.collections.push(LocalCollection { name: name.clone(), wallpapers: [] })
+                    s.collection_name = ""
+                    save_store(s)
+                    s.status = "Created collection ${name}"
+                }
+                15 => {
+                    let dir = download_dir(s)
+                    let _ = try { std.sys.Fs.make_dir_all(dir)? } catch { _ => () }
+                    if open_external(dir) {
+                        s.status = "Opened ${dir}"
+                    } else {
+                        s.status = "Download folder: ${dir}"
+                    }
+                }
+                18 => { let _ = open_external("https://jnjal.github.io") }
+                19 => { let _ = open_external("https://github.com/jnjal/wallina") }
+                21 => { let _ = open_external("https://github.com/jnjal/wallina/issues") }
+                24 => {
+                    if s.has_selected { toggle_favorite(mut s, s.selected.clone()) }
+                }
+                25 => {
+                    if s.has_selected {
+                        if s.store.collections.len() == 0 {
+                            s.store.collections.push(LocalCollection { name: "My collection", wallpapers: [] })
+                        }
+                        let first = s.store.collections[0].clone()
+                        let exists = false
+                        for w in first.wallpapers {
+                            if w.id == s.selected.id { exists = true }
+                        }
+                        if !exists {
+                            s.store.collections[0].wallpapers.push(s.selected.clone())
+                        }
+                        save_store(s)
+                        s.status = "Added ${s.selected.id} to ${first.name}"
+                    }
+                }
+                26 => {
+                    if s.has_selected {
+                        let link = if s.selected.short_url.len() > 0 { s.selected.short_url.clone() } else { s.selected.url.clone() }
+                        copy_text(mut s, link)
+                    }
+                }
+                27 => {
+                    if s.has_selected {
+                        let link = if s.selected.url.len() > 0 { s.selected.url.clone() } else { "https://wallhaven.cc/w/${s.selected.id}" }
+                        let _ = open_external(link)
+                    }
+                }
+                28 => {
+                    s.has_selected = false
+                }
+                _ => {
+                    if !s.busy {
+                        s.busy = true
+                        s.status = "Working..."
+                        schedule(mut cmds, kind, ix)
+                    }
+                }
+            }
+        }
+        Msg.Do { kind, ix } => {
+            match kind {
+                1 => do_search(mut s, false)
+                2 => do_search(mut s, true)
+                6 => do_batch_download(mut s)
+                8 => do_fetch_remote(mut s)
+                9 => do_open_remote(mut s, ix)
+                13 => do_scan_local(mut s)
+                14 => {
+                    if ix < s.local.len() {
+                        let item = s.local[ix].clone()
+                        if set_wallpaper_file(mut s, item.path) {
+                            s.status = "Wallpaper set: ${item.name}"
+                        }
+                    }
+                }
+                16 => do_clear_cache(mut s)
+                22 => {
+                    if s.has_selected { do_set_wallpaper(mut s, s.selected.clone()) }
+                }
+                23 => {
+                    if s.has_selected { do_download(mut s, s.selected.clone()) }
+                }
+                31 => do_preview(mut s)
+                101 => {
+                    let items = current_items(s)
+                    if ix < items.len() { do_set_wallpaper(mut s, items[ix].clone()) }
+                }
+                102 => {
+                    let items = current_items(s)
+                    if ix < items.len() { do_download(mut s, items[ix].clone()) }
+                }
+                _ => {}
+            }
+            s.busy = false
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { http.Client.Host, ui.WindowHost } {
+        let s = State {}
+        load_store(mut s)
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        let fonts = ui.app.FontSet.new()
+        fonts.add(ui.FACE_USER, "serif", 0u8)
+        r.set_fonts(move fonts)
+        while r.next(
+            mut s,
+            |_st: State, mut sh: ui.app.Shell<ui.app.Main, Msg>| {
+                sh.window_with(ui.app.MAIN, "Wallina", ui.app.WindowSpec {
+                    kind: .Standard {
+                        initial_size: ui.Size { w: 1280.0, h: 820.0 },
+                        min: .Some(ui.Size { w: 1020.0, h: 640.0 }),
+                        close: .Ask,
+                    },
+                    theme: if light_theme(_st) { .Light } else { .Dark },
+                })
+                sh.on_close(Msg.Close)
+                sh.every("tick", std.time.Duration { ns: 1_000_000_000 }, Msg.Tick)
+            },
+            |_id: ui.app.Main, st: State, mut v: ui.View<Msg>| draw(st, mut v),
+            |mut st: State, move msg: Msg, mut cmds: ui.Cmds<Msg>| on(mut st, move msg, mut cmds),
+        ) {
+            // Upload decoded thumbnails/preview to the GPU window.
+            let uploaded = false
+            let ix: u64 = 0
+            while ix < s.thumbs.len() {
+                if s.thumbs[ix].pending && s.thumbs[ix].pixels.len() > 0 {
+                    let at = ix
+                    let ok = r.with_window(ui.app.MAIN, |mut sh: ui.Window| {
+                        let id = sh.upload_image(s.thumbs[at].pixels.view_of(), s.thumbs[at].w, s.thumbs[at].h)
+                        s.thumbs[at].image_id = id
+                        s.thumbs[at].pending = false
+                    })
+                    if ok { uploaded = true }
+                }
+                ix += 1
+            }
+            if s.preview.pending && s.preview.pixels.len() > 0 {
+                let ok = r.with_window(ui.app.MAIN, |mut sh: ui.Window| {
+                    let id = sh.upload_image(s.preview.pixels.view_of(), s.preview.w, s.preview.h)
+                    s.preview.image_id = id
+                    s.preview.pending = false
+                })
+                if ok { uploaded = true }
+            }
+            if uploaded {
+                r.invalidate(ui.app.MAIN)
+            }
+        }
+        save_store(s)
+        0u8
+    }
+}
+
+test "filters url encodes query and excludes" {
+    let f = Filters { query: "dark cat", exclude_tags: "dog, -bird", sorting: "toplist", color: "#660000" }
+    let url = filters_url(f, "KEY")
+    assert url.contains("categories=111")
+    assert url.contains("purity=100")
+    assert url.contains("q=dark%20cat%20-dog%20-bird")
+    assert url.contains("topRange=1M")
+    assert url.contains("colors=660000")
+    assert url.contains("apikey=KEY")
+}
+
+test "wallpaper json defaults and store roundtrip" {
+    let w = std.json.decode<Wallpaper>("{\"id\":\"abc\",\"path\":\"https://example.test/a.jpg\",\"thumbs\":{\"large\":\"https://example.test/t.jpg\"}}")?
+    assert w.id == "abc"
+    assert w.views == 0
+    assert w.thumbs.large == "https://example.test/t.jpg"
+    let store = Store { favorites: [w] }
+    let back = std.json.decode<Store>(std.json.encode(store))?
+    assert back.favorites.len() == 1
+    assert back.favorites[0].id == "abc"
+    assert back.language == "en"
+}
+
+test "history push keeps newest first without duplicates" {
+    let list: Vec<Wallpaper> = []
+    push_front_unique(mut list, Wallpaper { id: "a" }, 200)
+    push_front_unique(mut list, Wallpaper { id: "b" }, 200)
+    push_front_unique(mut list, Wallpaper { id: "a" }, 200)
+    assert list.len() == 2
+    assert list[0].id == "a"
+    assert list[1].id == "b"
+}
+
+test "file name sanitizes id and extension" {
+    let w = Wallpaper { id: "a/b c", path: "https://example.test/x.png", file_type: "image/png" }
+    assert file_name(w) == "wallhaven-abc.png"
+}
