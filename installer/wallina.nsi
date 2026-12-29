@@ -1,11 +1,11 @@
-; Wallina NSIS installer — build: makensis /DVERSION=0.3.1 installer/wallina.nsi
+; Wallina NSIS installer — build: makensis /DVERSION=0.3.2 installer/wallina.nsi
 ; Expects the release binary at target/x86_64-pc-windows-gnu/release/wallina.exe
 ; (override with /DEXE=path\to\wallina.exe).
 Unicode True
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.3.1"
+  !define VERSION "0.3.2"
 !endif
 !ifndef EXE
   !define EXE "..\target\x86_64-pc-windows-gnu\release\wallina.exe"

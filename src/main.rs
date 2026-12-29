@@ -75,7 +75,11 @@ fn main() {
             window = window.with_window_icon(Some(icon));
         }
     }
-    let mut cfg = dioxus::desktop::Config::new().with_window(window);
+    let mut cfg = dioxus::desktop::Config::new()
+        .with_window(window)
+        // Dioxus adds a native Window/Edit menu by default; Wallina does not
+        // use it. Keep the decorated title bar and its window controls.
+        .with_menu(None::<dioxus::desktop::muda::Menu>);
     if store.close_to_tray {
         cfg = cfg.with_close_behaviour(dioxus::desktop::WindowCloseBehaviour::WindowHides);
     }

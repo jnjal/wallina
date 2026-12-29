@@ -10,7 +10,7 @@
 ![Dioxus](https://img.shields.io/badge/UI-Dioxus%200.7%20%2B%20Rust%2FUI-blueviolet)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(source)-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-0.3.1-brightgreen)
+![Version](https://img.shields.io/badge/version-0.3.2-brightgreen)
 
 والینا یک اپ دسکتاپ بومی است که با **Rust + Dioxus 0.7** ساخته شده و از کامپوننت‌های **Rust/UI** از سایت [rust-ui.com](https://rust-ui.com/) استفاده می‌کند (کامپوننت‌ها در `src/components/` قرار دارند، لایسنس MIT — فایل `src/components/NOTICE.md`). لایه رابط کاربری از Tailwind CSS v4 و پالت روشن/تیره پیش‌فرض Rust/UI (پیش‌فرض: تیره) استفاده می‌کند. اپ مستقیم با API وال‌هیون کار می‌کند، بندانگشتی‌ها و پیش‌نمایش‌ها را روی دیسک کش می‌کند و علاقه‌مندی‌ها، تاریخچه، دانلودها، جست‌وجوهای ذخیره‌شده، کالکشن‌ها و تنظیمات را در یک فایل JSON محلی نگه می‌دارد.
 
@@ -128,21 +128,21 @@
 
 ## نصب
 
-**نسخه فعلی: 0.3.1**
+**نسخه فعلی: 0.3.2**
 
 ### ویندوز
 
-فایل **`Wallina-0.3.1-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. اینستالر NSIS برنامه را در Program Files نصب می‌کند و میانبر دسکتاپ، میانبر استارت‌منو و آنینستالر می‌سازد.
+فایل **`Wallina-0.3.2-setup.exe`** را از [آخرین ریلیز گیت‌هاب](https://github.com/jnjal/wallina/releases/latest) دانلود و اجرا کن. اینستالر NSIS برنامه را در Program Files نصب می‌کند و میانبر دسکتاپ، میانبر استارت‌منو و آنینستالر می‌سازد.
 
 ### لینوکس (ساخت از سورس)
 
-ورک‌فلو ریلیز گیت‌هاب فقط اینستالر ویندوز را منتشر می‌کند. ساخت لینوکس از طریق اسکریپت `packaging/linux/build-deb.sh` پشتیبانی می‌شود که فایل `wallina_0.3.1_amd64.deb` را می‌سازد (نیازمند `cargo`، `dpkg-deb` و کتابخانه‌های توسعه GTK3/WebKitGTK 4.1):
+ورک‌فلو ریلیز گیت‌هاب فقط اینستالر ویندوز را منتشر می‌کند. ساخت لینوکس از طریق اسکریپت `packaging/linux/build-deb.sh` پشتیبانی می‌شود که فایل `wallina_0.3.2_amd64.deb` را می‌سازد (نیازمند `cargo`، `dpkg-deb` و کتابخانه‌های توسعه GTK3/WebKitGTK 4.1):
 
 ```bash
 git clone https://github.com/jnjal/wallina.git
 cd wallina
 ./packaging/linux/build-deb.sh
-sudo apt install ./wallina_0.3.1_amd64.deb
+sudo apt install ./wallina_0.3.2_amd64.deb
 ```
 
 همه نسخه‌های منتشرشده در [صفحه Releases](https://github.com/jnjal/wallina/releases) هستند.
@@ -171,7 +171,7 @@ sudo apt install ./wallina_0.3.1_amd64.deb
 - **لینوکس:** گنوم (`gsettings`)، KDE پلاسما (`plasma-apply-wallpaperimage` / `qdbus`)، XFCE (`xfconf-query`) و جایگزین‌های `feh`/`swaybg`.
 - **حالت‌های قرارگیری** — پر کردن، جا دادن، کشیده، وسط، کاشی و سراسری.
 
-دانلودها به‌صورت پیش‌فرض در `Pictures/Wallina` ذخیره می‌شوند (قابل تغییر). فایل `store.json` و کش تصاویر در پوشه‌های کانفیگ/کش کاربر قرار می‌گیرند. ساختار ذخیره‌ساز با نسخه قدیمی (Slint) سازگار است تا علاقه‌مندی‌ها، تاریخچه، دانلودها، فیلترها و تنظیمات موجود پس از ارتقا به 0.3.1 حفظ شوند.
+دانلودها به‌صورت پیش‌فرض در `Pictures/Wallina` ذخیره می‌شوند (قابل تغییر). فایل `store.json` و کش تصاویر در پوشه‌های کانفیگ/کش کاربر قرار می‌گیرند. ساختار ذخیره‌ساز با نسخه قدیمی (Slint) سازگار است تا علاقه‌مندی‌ها، تاریخچه، دانلودها، فیلترها و تنظیمات موجود پس از ارتقا به 0.3.2 حفظ شوند.
 
 ## رفع مشکل
 
@@ -198,10 +198,10 @@ cargo build --release
 اسکریپت اینستالر در `installer/wallina.nsi` است:
 
 ```bat
-makensis /DVERSION=0.3.1 /DEXE=..\target\release\wallina.exe installer\wallina.nsi
+makensis /DVERSION=0.3.2 /DEXE=..\target\release\wallina.exe installer\wallina.nsi
 ```
 
-خروجی `Wallina-0.3.1-setup.exe` در پوشه `installer/` ساخته می‌شود.
+خروجی `Wallina-0.3.2-setup.exe` در پوشه `installer/` ساخته می‌شود.
 
 ### CI و انتشار
 
