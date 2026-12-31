@@ -226,6 +226,16 @@ npm install --no-save tailwindcss @tailwindcss/cli tw-animate-css
 npx @tailwindcss/cli -i assets/tailwind-input.css -o assets/tailwind.css
 ```
 
+## Contributing
+
+Contributions are welcome:
+
+1. Fork the repository and create a branch for your change.
+2. Make your change, then run `cargo test` and make sure everything passes.
+3. Open a pull request against `main` describing what you changed and why.
+
+Found a bug or have an idea? Open an issue in the [Issues](https://github.com/jnjal/wallina/issues) tab instead of sending a pull request first.
+
 ## License
 
 MIT

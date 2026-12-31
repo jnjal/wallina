@@ -226,6 +226,16 @@ npm install --no-save tailwindcss @tailwindcss/cli tw-animate-css
 npx @tailwindcss/cli -i assets/tailwind-input.css -o assets/tailwind.css
 ```
 
+## مشارکت
+
+مشارکت در توسعه والینا خوش‌آمد است:
+
+۱. ریپو را فورک کن و برای تغییری که می‌خواهی بدهی یک برنچ بساز.
+۲. تغییرت را اعمال کن، بعد `cargo test` را اجرا کن و مطمئن شو همه تست‌ها پاس می‌شوند.
+۳. یک پول‌ریکوئست روی برنچ `main` باز کن و بنویس چه چیزی را و چرا تغییر داده‌ای.
+
+باگی پیدا کردی یا ایده‌ای داری؟ به‌جای پول‌ریکوئست، اول در بخش [Issues](https://github.com/jnjal/wallina/issues) یک ایشو باز کن.
+
 ## لایسنس
 
 MIT
